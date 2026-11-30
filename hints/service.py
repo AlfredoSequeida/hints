@@ -118,36 +118,41 @@ class Mouse:
             name="Hints relative mouse",
         )
 
-        self.absolute_mouse = UInput(
-            {
-                ecodes.EV_KEY: keys,
-                ecodes.EV_ABS: [
-                    (
-                        ecodes.ABS_X,
-                        AbsInfo(
-                            value=0,
-                            min=0,
-                            max=abs_max_width,
-                            fuzz=0,
-                            flat=0,
-                            resolution=0,
+        try:
+            self.absolute_mouse = UInput(
+                {
+                    ecodes.EV_KEY: keys,
+                    ecodes.EV_ABS: [
+                        (
+                            ecodes.ABS_X,
+                            AbsInfo(
+                                value=0,
+                                min=0,
+                                max=abs_max_width,
+                                fuzz=0,
+                                flat=0,
+                                resolution=0,
+                            ),
                         ),
-                    ),
-                    (
-                        ecodes.ABS_Y,
-                        AbsInfo(
-                            value=0,
-                            min=0,
-                            max=abs_max_height,
-                            fuzz=0,
-                            flat=0,
-                            resolution=0,
+                        (
+                            ecodes.ABS_Y,
+                            AbsInfo(
+                                value=0,
+                                min=0,
+                                max=abs_max_height,
+                                fuzz=0,
+                                flat=0,
+                                resolution=0,
+                            ),
                         ),
-                    ),
-                ],
-            },
-            name="Hints absolute mouse",
-        )
+                    ],
+                },
+                name="Hints absolute mouse",
+            )
+        except Exception:
+            self.relative_mouse.close()
+            self.relative_mouse = None
+            raise
 
     def close(self):
         """Close the virtual uinput devices so they do not leak on reload."""
@@ -399,10 +404,20 @@ class HintsService:
         new_size = _virtual_screen_size()
         if new_size == self._virtual_screen_dims:
             return
+        try:
+            new_mouse = Mouse(*new_size)
+        except Exception:  # pylint: disable=broad-except
+            logger.warning(
+                "Failed to recreate uinput mouse devices for size %s; keeping existing devices",
+                new_size,
+                exc_info=True,
+            )
+            return
+        old_mouse = self.mouse
+        self.mouse = new_mouse
+        self._mouse_adapter._mouse = new_mouse
         self._virtual_screen_dims = new_size
-        self.mouse.close()
-        self.mouse = Mouse(*new_size)
-        self._mouse_adapter._mouse = self.mouse
+        old_mouse.close()
 
     def socket_connection(self):
         """Handle socket connection events.
