@@ -492,7 +492,9 @@ class OverlayWindow(Gtk.Window):
         # The overlay is hidden before the key that closed it is released, so on
         # Wayland GDK never stops repeating that key and sends it to the overlay
         # again the next time it is shown. Repeats keep the original timestamp.
-        if self.is_wayland and event.time == self._finish_key_time:
+        # Some virtual keyboards, such as wtype, send every key with a timestamp of
+        # 0, so that value can't identify a repeat.
+        if self.is_wayland and event.time and event.time == self._finish_key_time:
             return
         self._last_key_time = event.time
 
