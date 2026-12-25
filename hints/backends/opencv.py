@@ -4,8 +4,8 @@ import logging
 from typing import TYPE_CHECKING
 
 import pyscreenshot as ImageGrab
-from cv2 import (CHAIN_APPROX_SIMPLE, COLOR_BGR2GRAY, RETR_LIST, INTER_AREA,
-                Canny, boundingRect, cvtColor, dilate, findContours, resize)
+from cv2 import (CHAIN_APPROX_SIMPLE, COLOR_BGR2GRAY, INTER_AREA, RETR_LIST,
+                 Canny, boundingRect, cvtColor, dilate, findContours, resize)
 from numpy import array, ones, uint8
 
 from hints.backends.backend import HintsBackend
@@ -63,22 +63,22 @@ class OpenCV(HintsBackend):
                 window_extents_offsets = (0, self.window_system.bar_height, 0, 0)
 
         image = array(
-                self.screenshot(
-                    self.window_system.focused_window_extents,
-                    window_extents_offsets=window_extents_offsets,
-                )
+            self.screenshot(
+                self.window_system.focused_window_extents,
+                window_extents_offsets=window_extents_offsets,
+            )
         )
 
-        # Resize the image to the size of the focused window,
-        # so hints are right-positioned
-        resized_image = resize(
-            image,
-            self.window_system.focused_window_extents[2:4],
-            interpolation=INTER_AREA,
+        # Screenshots of scaled monitors are larger than the window's logical size,
+        # so resize them to position the hints correctly.
+        window_size = tuple(
+            round(size) for size in self.window_system.focused_window_extents[2:4]
         )
+        if image.shape[1::-1] != window_size:
+            image = resize(image, window_size, interpolation=INTER_AREA)
 
         gray_image = cvtColor(
-            resized_image,
+            image,
             COLOR_BGR2GRAY,
         )
 
