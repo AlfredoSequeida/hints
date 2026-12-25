@@ -111,7 +111,9 @@ class InterceptorWindow(Gtk.Window):
         """Handle key presses :param event: Event object."""
 
         resolved_keyval = (
-            keyval_in_any_layout(event, self.mouse_direction_keys)
+            keyval_in_any_layout(
+                event, self.mouse_direction_keys, (self.config["exit_key"],)
+            )
             if self.config["match_keys_in_any_layout"]
             else event.keyval
         )

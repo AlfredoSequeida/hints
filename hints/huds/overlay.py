@@ -500,7 +500,9 @@ class OverlayWindow(Gtk.Window):
         )
 
         resolved_keyval = (
-            keyval_in_any_layout(event, self.alphabet)
+            keyval_in_any_layout(
+                event, self.alphabet, (self.exit_key, self.layer_toggle_key)
+            )
             if self.match_keys_in_any_layout
             else event.keyval
         )

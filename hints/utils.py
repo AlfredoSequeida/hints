@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from json import load
 from typing import Any
 
@@ -48,14 +49,21 @@ def _lowercase_keyval_char(keyval: int) -> str:
     return chr(Gdk.keyval_to_unicode(Gdk.keyval_to_lower(keyval)))
 
 
-def keyval_in_any_layout(event: Gdk.EventKey, expected_chars: str) -> int:
+def keyval_in_any_layout(
+    event: Gdk.EventKey, expected_chars: str, reserved_keyvals: Collection[int] = ()
+) -> int:
     """Resolve a key press in whichever keyboard layout produces an expected character.
 
     :param event: Key press event.
     :param expected_chars: Expected characters.
+    :param reserved_keyvals: Keyvals with their own function (e.g. the exit key).
+        These are never replaced by a match from another layout.
     :return: Matching keyval, or the event's keyval.
     """
-    if _lowercase_keyval_char(event.keyval) in expected_chars:
+    if (
+        Gdk.keyval_to_lower(event.keyval) in reserved_keyvals
+        or _lowercase_keyval_char(event.keyval) in expected_chars
+    ):
         return event.keyval
 
     keymap = Gdk.Keymap.get_for_display(Gdk.Display.get_default())
