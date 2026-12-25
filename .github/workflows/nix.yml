@@ -1,0 +1,20 @@
+name: Nix
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Build the package
+        run: nix build .#hints --print-build-logs
+      - name: Check the flake and the NixOS module
+        run: nix flake check --print-build-logs

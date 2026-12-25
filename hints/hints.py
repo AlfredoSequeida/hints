@@ -4,6 +4,7 @@ import logging
 from argparse import ArgumentParser
 from itertools import product
 from math import ceil, log
+from re import compile as compile_regex
 from subprocess import run
 from time import time
 from typing import TYPE_CHECKING, Any, Iterable, Type, get_args
@@ -397,17 +398,19 @@ def get_window_system(window_system_id: str = "") -> Type[WindowSystem]:
                 "mango",
             }
 
-            # Check if there is a process running that matches the supported_wayland_wms
-            window_system_id = (
-                run(
-                    "ps -e -o comm | grep -m 1 -o -E "
-                    + " ".join([f"-e '^{wm}$'" for wm in supported_wayland_wms]),
-                    capture_output=True,
-                    shell=True,
-                )
-                .stdout.decode("utf-8")
-                .strip()
-            ).lower()
+            # Check if there is a process running that matches the
+            # supported_wayland_wms. NixOS wraps some programs, which turns names
+            # into e.g. ".Hyprland-wrapp" (process names are cut to 15 characters).
+            wm_process_name = compile_regex(
+                rf"\.?({'|'.join(supported_wayland_wms)})(-w\w*)?"
+            )
+            processes = run(
+                ["ps", "-e", "-o", "comm="], capture_output=True, text=True, check=True
+            ).stdout.splitlines()
+            for process in processes:
+                if match := wm_process_name.fullmatch(process.strip()):
+                    window_system_id = match.group(1).lower()
+                    break
 
     window_system = get_window_system_class(window_system_id)
 
