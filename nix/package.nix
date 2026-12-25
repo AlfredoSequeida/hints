@@ -9,13 +9,18 @@
   libwnck,
   gtk-layer-shell,
   grim,
+  jq,
+  procps,
   # Screenshot helpers are only needed for the OpenCV backend on Wayland.
   withWaylandScreenshot ? true,
 }:
 
 python3Packages.buildPythonApplication rec {
   pname = "hints";
-  version = "0.1.1";
+  # Read from the source so that releases only need to bump one place.
+  version = builtins.head (
+    builtins.match ".*__version__ = \"([^\"]+)\".*" (builtins.readFile ../hints/__init__.py)
+  );
   format = "setuptools";
 
   src = lib.cleanSource ../.;
@@ -61,14 +66,17 @@ python3Packages.buildPythonApplication rec {
 
   makeWrapperArgs = [
     "\${gappsWrapperArgs[@]}"
-  ]
-  ++ lib.optionals withWaylandScreenshot [
     "--suffix"
     "PATH"
     ":"
-    (lib.makeBinPath [
-      grim
-    ])
+    # ps detects the window system, jq parses the output of swaymsg.
+    (lib.makeBinPath (
+      [
+        jq
+        procps
+      ]
+      ++ lib.optional withWaylandScreenshot grim
+    ))
   ];
 
   # Expose the GNOME Shell extension where gnome-shell looks for it, so that
@@ -79,17 +87,22 @@ python3Packages.buildPythonApplication rec {
       $out/share/gnome-shell/extensions/hints@realh.co.uk
   '';
 
-  # There is no test suite; just make sure the entry points import cleanly.
+  # There is no test suite, so import the modules that load the dependencies. This
+  # fails the build if a dependency is missing.
   doCheck = false;
 
   pythonImportsCheck = [
-    "hints"
     "hints.cli"
+    "hints.hints"
+    "hints.service"
+    "hints.backends.opencv"
+    "hints.window_systems.gnome"
+    "hints.window_systems.plasmashell"
   ];
 
   meta = {
     description = "Navigate GUI applications in Linux without a mouse by typing hints";
-    homepage = "https://github.com/DemyCode/hints";
+    homepage = "https://github.com/AlfredoSequeida/hints";
     license = lib.licenses.gpl3Only;
     mainProgram = "hints";
     platforms = lib.platforms.linux;

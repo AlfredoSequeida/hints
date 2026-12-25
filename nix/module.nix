@@ -25,7 +25,7 @@ in
       default = [ ];
       example = [ "alice" ];
       description = ''
-        Users to add to the `input` group. hints needs write access to
+        Users to add to the `uinput` group. hints needs write access to
         `/dev/uinput` to synthesise mouse events.
       '';
     };
@@ -67,15 +67,11 @@ in
     environment.systemPackages = [ cfg.package ];
 
     # /dev/uinput, used to synthesise clicks, scrolls and pointer moves.
-    boot.kernelModules = [ "uinput" ];
+    # This loads the module and gives the `uinput` group access to the device.
     hardware.uinput.enable = true;
 
-    services.udev.extraRules = ''
-      KERNEL=="uinput", GROUP="input", MODE:="0660", OPTIONS+="static_node=uinput"
-    '';
-
     users.users = lib.genAttrs cfg.users (_: {
-      extraGroups = [ "input" ];
+      extraGroups = [ "uinput" ];
     });
 
     environment.sessionVariables = lib.mkIf cfg.accessibility {
@@ -92,10 +88,22 @@ in
 
     systemd.user.services.hintsd = lib.mkIf cfg.daemon.enable {
       description = "Hints daemon";
-      documentation = [ "https://github.com/DemyCode/hints" ];
+      documentation = [ "https://github.com/AlfredoSequeida/hints" ];
       wantedBy = cfg.daemon.wantedBy;
       partOf = lib.optional (builtins.elem "graphical-session.target" cfg.daemon.wantedBy) "graphical-session.target";
       after = [ "graphical-session.target" ];
+      # Keep retrying, the display may not be ready on the first attempts.
+      unitConfig.StartLimitIntervalSec = 0;
+      # hintsd runs the compositor's own tools (swaymsg, hyprctl, niri, ...).
+      # NixOS services get a minimal PATH, so use the one from the user's profiles.
+      environment.PATH = lib.mkForce (
+        lib.concatStringsSep ":" [
+          "/run/wrappers/bin"
+          "%h/.nix-profile/bin"
+          "/etc/profiles/per-user/%u/bin"
+          "/run/current-system/sw/bin"
+        ]
+      );
       serviceConfig = {
         Type = "simple";
         ExecStart = lib.getExe' cfg.package "hintsd";
