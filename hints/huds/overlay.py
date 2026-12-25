@@ -66,6 +66,11 @@ class OverlayWindow(Gtk.Window):
         self.launch_time = launch_time
         self.on_complete = on_complete
 
+        # Timestamps of the last key press handled and of the one that closed the
+        # overlay. Kept across resets, see on_key_press.
+        self._last_key_time: int | None = None
+        self._finish_key_time: int | None = None
+
         # hint settings
         hints_config = config["hints"]
         self.hint_height = hints_config["hint_height"]
@@ -210,6 +215,7 @@ class OverlayWindow(Gtk.Window):
         so it can be reused on the next trigger. In standalone mode the window is
         destroyed so _on_destroy fires and quits the GTK main loop.
         """
+        self._finish_key_time = self._last_key_time
         if not self.is_wayland:
             Gdk.Display.get_default().get_default_seat().ungrab()
         if self.on_complete is not None:
@@ -483,6 +489,13 @@ class OverlayWindow(Gtk.Window):
 
     def on_key_press(self, _, event):
         """Handle key presses :param event: Event object."""
+        # The overlay is hidden before the key that closed it is released, so on
+        # Wayland GDK never stops repeating that key and sends it to the overlay
+        # again the next time it is shown. Repeats keep the original timestamp.
+        if self.is_wayland and event.time == self._finish_key_time:
+            return
+        self._last_key_time = event.time
+
         keymap = Gdk.Keymap.get_for_display(Gdk.Display.get_default())
 
         # if keyval is bound, keyval, effective_group, level, consumed_modifiers
