@@ -64,20 +64,22 @@ python3Packages.buildPythonApplication rec {
   # GI_TYPELIB_PATH, so let the gapps hook do the final wrapping.
   dontWrapGApps = true;
 
-  makeWrapperArgs = [
-    "\${gappsWrapperArgs[@]}"
-    "--suffix"
-    "PATH"
-    ":"
+  # Add everything here rather than in makeWrapperArgs, which is a string or an
+  # array depending on whether nixpkgs enables structured attrs for Python
+  # packages. Left unset, it becomes an array here in both cases.
+  preFixup = ''
     # ps detects the window system, jq parses the output of swaymsg.
-    (lib.makeBinPath (
-      [
-        jq
-        procps
-      ]
-      ++ lib.optional withWaylandScreenshot grim
-    ))
-  ];
+    gappsWrapperArgs+=(--suffix PATH : ${
+      lib.makeBinPath (
+        [
+          jq
+          procps
+        ]
+        ++ lib.optional withWaylandScreenshot grim
+      )
+    })
+    makeWrapperArgs+=("''${gappsWrapperArgs[@]}")
+  '';
 
   # Expose the GNOME Shell extension where gnome-shell looks for it, so that
   # putting this package in environment.systemPackages is enough.
