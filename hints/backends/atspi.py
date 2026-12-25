@@ -388,6 +388,18 @@ class AtspiBackend(HintsBackend):
                 children,
             )
 
+            # Chromium and Electron keep their accessibility tree off until an
+            # assistive technology calls GetAttributes on one of their objects
+            # (as Orca does), then build it asynchronously. Wake the tree and
+            # wait briefly for it instead of falling back to OpenCV.
+            if not children and self.toolkit == "Chromium":
+                window.get_attributes()
+                for _ in range(20):
+                    sleep(0.05)
+                    self.get_children_of_interest(window, children)
+                    if children:
+                        break
+
             logger.debug(
                 "Finished gathering hints for '%s'. Toolkit: %s v:%s",
                 self.window_system.focused_applicaiton_name,
