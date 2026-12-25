@@ -75,6 +75,7 @@ class _DaemonMouse:
 
 
 SERVICE_LOOP_MS_INTERVAL = 10
+ATSPI_RETRY_INTERVAL_S = 5
 config = load_config()
 
 
@@ -325,17 +326,15 @@ class HintsService:
         # the active accessible is always cached before a hint trigger arrives.
         # This avoids the need to search the AT-SPI tree on every invocation.
         self._atspi_active_accessible: Atspi.Accessible | None = None
-        try:
-            if is_atspi_bus_available():
-                Atspi.get_desktop(0)
-                self._atspi_listener = Atspi.EventListener.new(self._on_window_activate)
-                self._atspi_listener.register("window:activate")
-            else:
-                self._atspi_listener = None
-                logger.debug("AT-SPI bus unreachable; skipping AT-SPI warm-up")
-        except Exception:  # pylint: disable=broad-except
-            self._atspi_listener = None
-            logger.debug("AT-SPI warm-up failed", exc_info=True)
+        self._atspi_listener: Atspi.EventListener | None = None
+        if self._register_atspi_listener() == GLib.SOURCE_CONTINUE:
+            logger.warning(
+                "AT-SPI bus is unreachable; retrying every %d seconds",
+                ATSPI_RETRY_INTERVAL_S,
+            )
+            GLib.timeout_add_seconds(
+                ATSPI_RETRY_INTERVAL_S, self._register_atspi_listener
+            )
 
         # Warm the Cairo font stack so the first hint render doesn't pay the
         # Freetype/Fontconfig cold-start cost. cairo.ImageSurface is in-memory
@@ -384,6 +383,29 @@ class HintsService:
         self.screen.connect("size-changed", self.on_size_changed)
         signal(SIGINT, self.on_interrupt)
         signal(SIGTERM, self.on_interrupt)
+
+    def _register_atspi_listener(self) -> bool:
+        """Warm the AT-SPI connection and register the window:activate listener.
+
+        The bus may come up after the daemon does, so this doubles as a GLib
+        timeout callback that repeats until the bus is reachable.
+
+        :return: GLib.SOURCE_CONTINUE if the bus is unreachable and
+            registration should be retried, otherwise GLib.SOURCE_REMOVE.
+        """
+        if not is_atspi_bus_available():
+            return GLib.SOURCE_CONTINUE
+
+        try:
+            Atspi.get_desktop(0)
+            listener = Atspi.EventListener.new(self._on_window_activate)
+            listener.register("window:activate")
+            self._atspi_listener = listener
+            logger.debug("Registered AT-SPI window:activate listener")
+        except Exception:  # pylint: disable=broad-except
+            logger.debug("AT-SPI warm-up failed", exc_info=True)
+
+        return GLib.SOURCE_REMOVE
 
     def _on_window_activate(self, event: Atspi.Event):
         """Cache the accessible window that just became active."""
