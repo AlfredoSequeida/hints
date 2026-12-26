@@ -10,17 +10,14 @@ permissions:
 
 jobs:
   tests:
-    name: Python ${{ matrix.python-version }}
+    name: Tests
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.10', '3.14']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python-version }}
+          # The minimum version in setup.py
+          python-version: '3.14'
       - name: Install system dependencies
         run: |
           sudo apt-get update -qq

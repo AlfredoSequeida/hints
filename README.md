@@ -147,10 +147,16 @@ The easiest ways to contribute are to:
 
 If you want to help develop hints, first setup your environment:
 
-1. Create a virtual environment for the project.
+1. Create a virtual environment for the project. This needs Python 3.14 or newer.
 
 ```
 python3 -m venv venv
+```
+
+If your system has an older version, [uv](https://docs.astral.sh/uv/) can download a newer one for you:
+
+```
+uv venv --seed --python 3.14 venv
 ```
 
 2. Activate your virtual environment for development. This will differ based on OS/shell. See the table [here](https://docs.python.org/3/library/venv.html#how-venvs-work) for instructions.
