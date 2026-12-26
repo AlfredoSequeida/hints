@@ -10,8 +10,17 @@ permissions:
 
 jobs:
   tests:
-    name: Tests
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Tests
+            os: ubuntu-latest
+          # Has GNOME 46, which still supports X11
+          - name: Tests (Ubuntu 24.04)
+            os: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -25,6 +34,8 @@ jobs:
             python3-dev libdbus-1-dev gir1.2-gtk-3.0 gir1.2-atspi-2.0 \
             gir1.2-wnck-3.0 at-spi2-core dbus i3-wm xdotool xvfb \
             sway wtype grim jq gir1.2-gtklayershell-0.1
+          # GNOME recommends a full desktop, which the tests don't need
+          sudo apt-get install -y --no-install-recommends gnome-shell
       - name: Install hints
         run: pip install -e ".[test]"
       - name: Run the tests
