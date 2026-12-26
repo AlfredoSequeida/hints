@@ -201,6 +201,9 @@ class OverlayWindow(Gtk.Window):
         self.active_layer = 0
         self._layers_dirty = True
 
+        # Compositors can maximize the overlay when it covers a maximized window. It
+        # would stay like that for the next window.
+        self.unmaximize()
         self.resize(width, height)
         self.move(x_pos, y_pos)
         self.drawing_area.queue_draw()
