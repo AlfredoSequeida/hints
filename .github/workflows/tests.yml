@@ -4,6 +4,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    # Compositors can change in ways that break hints, even if hints doesn't change.
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,9 +22,12 @@ jobs:
         include:
           - name: Tests
             os: ubuntu-latest
+            packages: kwin-wayland
+            desktops: I3 Sway ScaledSway Kde GnomeWayland
           # Has GNOME 46, which still supports X11
           - name: Tests (Ubuntu 24.04)
             os: ubuntu-24.04
+            desktops: I3 Sway ScaledSway GnomeX11 GnomeWayland
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -34,11 +41,45 @@ jobs:
             python3-dev libdbus-1-dev gir1.2-gtk-3.0 gir1.2-atspi-2.0 \
             gir1.2-wnck-3.0 at-spi2-core dbus i3-wm xdotool xvfb \
             sway wtype grim jq gir1.2-gtklayershell-0.1
-          # GNOME recommends a full desktop, which the tests don't need
-          sudo apt-get install -y --no-install-recommends gnome-shell
+          # These recommend a full desktop, which the tests don't need
+          sudo apt-get install -y --no-install-recommends gnome-shell ${{ matrix.packages }}
+      - name: Add a fake graphics card
+        if: contains(matrix.desktops, 'Kde')
+        run: |
+          sudo modprobe -a vgem vkms
+          sudo udevadm settle
+          sudo chmod 666 /dev/dri/*[0-9]
       - name: Install hints
         run: pip install -e ".[test]"
       - name: Run the tests
         run: pytest
         env:
-          HINTS_REQUIRE_DESKTOP_TESTS: 1
+          HINTS_REQUIRE_DESKTOPS: ${{ matrix.desktops }}
+
+  arch:
+    # Has the latest versions of the compositors that Ubuntu doesn't have
+    name: Tests (Arch Linux)
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      # For the fake graphics card
+      options: --privileged -v /dev:/dev -v /lib/modules:/lib/modules:ro
+    steps:
+      - name: Install system dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git python gobject-introspection \
+            cairo gtk3 gtk-layer-shell libwnck3 at-spi2-core dbus libxcb \
+            xorg-server-xvfb wtype grim seatd mesa niri hyprland mangowm
+      - uses: actions/checkout@v7
+      - name: Add a fake graphics card
+        run: |
+          modprobe -a vgem vkms
+          SEATD_VTBOUND=0 seatd > /tmp/seatd.log 2>&1 &
+      - name: Install hints
+        run: |
+          python -m venv /tmp/hints
+          /tmp/hints/bin/pip install -e ".[test]"
+      - name: Run the tests
+        run: /tmp/hints/bin/pytest
+        env:
+          HINTS_REQUIRE_DESKTOPS: Niri Hyprland Mango

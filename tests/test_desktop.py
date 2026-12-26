@@ -1,15 +1,18 @@
 """Tests that use hints like a person does, on virtual screens.
 
-They run on X11 (i3 and GNOME) and on Wayland (Sway and GNOME), with a normal and a
-maximized window. A desktop is skipped if the programs it needs are missing. Set HINTS_REQUIRE_DESKTOP_TESTS to fail instead, so CI never
-skips one by accident.
+They run on X11 (i3 and GNOME) and on Wayland (Sway, niri, Hyprland, mango, KDE and
+GNOME), with a normal and a maximized window. A desktop is skipped if the programs it
+needs are missing. HINTS_REQUIRE_DESKTOPS has the desktops that fail instead, such as
+"I3 Sway", so CI never skips one by accident.
 """
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from shutil import which
+from signal import SIGUSR1, SIGUSR2
 from subprocess import DEVNULL, PIPE, Popen, run
 from time import monotonic, sleep
 
@@ -18,6 +21,7 @@ from PIL import Image, ImageGrab
 
 sys.path.append(str(Path(__file__).parent / "desktop"))
 from gnome import RemoteControl
+from kde import FakeInput
 
 SCRIPTS = Path(__file__).parent / "desktop"
 EXTENSION = (
@@ -73,6 +77,11 @@ class Desktop:
     # Whether the window fills the screen when it opens
     maximized = False
 
+    has_bar = False
+    backends = ("atspi", "opencv")
+    # Why dragging and dropping doesn't work, if it doesn't
+    cannot_drop = None
+
     def __init__(self, folder):
         self.folder = folder
         self.processes = []
@@ -127,6 +136,11 @@ class Desktop:
     def start(self):
         self.start_dbus()
         self.start_screen()
+
+        if self.has_bar:
+            bar = Process("bar.py", self.env, self.folder)
+            self.processes.append(bar.process)
+            bar.wait_for_event("bar")
 
         self.app = Process("app.py", self.env, self.folder)
         self.processes.append(self.app.process)
@@ -303,7 +317,52 @@ class I3(X11):
         self.run("i3-msg", f'[title="hints-test-app"] floating {floating}')
 
 
-class Sway(Desktop):
+class WaylandTools(Desktop):
+    """What compositors that support the wlroots protocols have in common."""
+
+    has_bar = True
+    cannot_drop = "drags are refused, because hints takes the keyboard after the click"
+
+    def find_socket(self, pattern):
+        return wait_for(
+            lambda: [p for p in self.runtime.glob(pattern) if p.is_socket()],
+            f"No {pattern}",
+        )[0]
+
+    def keep_keyboard(self):
+        # Windows only get the focus while there is a keyboard, so keep one
+        # connected. It doesn't type anything.
+        self.processes.append(Popen(["wtype", "-s", "3600000"], env=self.env))
+
+    def screenshot(self):
+        file = self.folder / "screenshot.png"
+        self.run("grim", str(file))
+        return Image.open(file)
+
+    def press(self, key):
+        # As a key name, "S" would be typed as "s".
+        self.run("wtype", *([key] if len(key) == 1 else ["-k", key]))
+
+    def press_with_alt(self, key):
+        self.run("wtype", "-M", "alt", "-k", key, "-m", "alt")
+
+    def hold(self, key, seconds):
+        self.run("wtype", "-P", key, "-s", str(round(seconds * 1000)), "-p", key)
+
+    def move_mouse(self, x, y):
+        code = (
+            "from evdev import ecodes as e; from virtual_pointer import VirtualPointer;"
+            "from evdev import AbsInfo as A; a = A(0, 0, 1280, 0, 0, 0);"
+            "b = A(0, 0, 800, 0, 0, 0);"
+            "p = VirtualPointer({e.EV_ABS: [(e.ABS_X, a), (e.ABS_Y, b)]});"
+            f"p.write(e.EV_ABS, e.ABS_X, {round(x)});"
+            f"p.write(e.EV_ABS, e.ABS_Y, {round(y)}); p.syn();"
+            "import time; time.sleep(0.1)"
+        )
+        run([sys.executable, "-c", code], env=self.env, cwd=SCRIPTS, check=True)
+
+
+class Sway(WaylandTools):
     """Sway on a virtual Wayland screen, with a bar at the top."""
 
     programs = ("sway", "swaymsg", "swaybar", "wtype", "grim", "jq", "dbus-daemon")
@@ -330,17 +389,9 @@ class Sway(Desktop):
             Popen(["sway", "-c", config], env=self.env, stdout=DEVNULL, stderr=DEVNULL)
         )
 
-        def find(pattern):
-            return wait_for(
-                lambda: [p for p in self.runtime.glob(pattern) if p.is_socket()],
-                "Sway did not start",
-            )[0]
-
-        self.env["SWAYSOCK"] = str(find("sway-ipc.*.sock"))
-        self.env["WAYLAND_DISPLAY"] = find("wayland-*").name
-        # Windows only get the focus while there is a keyboard, so keep one
-        # connected. It doesn't type anything.
-        self.processes.append(Popen(["wtype", "-s", "3600000"], env=self.env))
+        self.env["SWAYSOCK"] = str(self.find_socket("sway-ipc.*.sock"))
+        self.env["WAYLAND_DISPLAY"] = self.find_socket("wayland-*").name
+        self.keep_keyboard()
 
     def window_position(self):
         def find_app(node):
@@ -357,21 +408,6 @@ class Sway(Desktop):
         floating = "disable" if maximized else "enable"
         self.run("swaymsg", f'[title="hints-test-app"] floating {floating}')
 
-    def screenshot(self):
-        file = self.folder / "screenshot.png"
-        self.run("grim", str(file))
-        return Image.open(file)
-
-    def press(self, key):
-        # As a key name, "S" would be typed as "s".
-        self.run("wtype", *([key] if len(key) == 1 else ["-k", key]))
-
-    def press_with_alt(self, key):
-        self.run("wtype", "-M", "alt", "-k", key, "-m", "alt")
-
-    def hold(self, key, seconds):
-        self.run("wtype", "-P", key, "-s", str(round(seconds * 1000)), "-p", key)
-
     def move_mouse(self, x, y):
         self.run("swaymsg", f"seat - cursor set {x} {y}")
 
@@ -380,6 +416,276 @@ class ScaledSway(Sway):
     """Sway on a scaled screen, where screenshots are larger than windows."""
 
     scale = 1.5
+
+
+class Niri(WaylandTools):
+    """niri in a window on a virtual X11 screen, so it doesn't need a graphics card."""
+
+    programs = ("Xvfb", "niri", "wtype", "grim", "dbus-daemon")
+    session = {
+        "XDG_SESSION_TYPE": "wayland",
+        "XDG_CURRENT_DESKTOP": "niri",
+        "GDK_BACKEND": "wayland",
+    }
+    window_system = "niri"
+    maximized = True
+
+    # niri doesn't tell where tiled windows are, so a bar would move them away from
+    # where hints expects them.
+    has_bar = False
+
+    def start_screen(self):
+        self.env.pop("WAYLAND_DISPLAY", None)
+        config = self.folder / "niri.kdl"
+        config.write_text(
+            "hotkey-overlay { skip-at-startup; }\n"
+            "layout {\n  gaps 0\n  default-column-width { proportion 1.0; }\n"
+            "  focus-ring { off; }\n  border { off; }\n}\n"
+        )
+        display = self.start_program(
+            *("Xvfb", "-displayfd", "1", "-screen", "0", "1280x800x24")
+        )
+        with open(self.folder / "niri.err", "w") as errors:
+            self.processes.append(
+                Popen(
+                    ["niri", "-c", config],
+                    env={**self.env, "DISPLAY": f":{display}"},
+                    stdout=errors,
+                    stderr=errors,
+                )
+            )
+        self.env.pop("DISPLAY", None)
+        self.env["NIRI_SOCKET"] = str(self.find_socket("niri.*.sock"))
+        self.env["WAYLAND_DISPLAY"] = self.find_socket("wayland-*").name
+        self.keep_keyboard()
+
+    def window(self):
+        windows = json.loads(self.run("niri", "msg", "-j", "windows").stdout)
+        return next(w for w in windows if w["title"] == "hints-test-app")
+
+    def window_position(self):
+        layout = self.window()["layout"]
+        tile = layout["tile_pos_in_workspace_view"] or (0, 0)
+        offset = layout["window_offset_in_tile"]
+        return tile[0] + offset[0], tile[1] + offset[1]
+
+    def maximize(self, maximized):
+        layout = "tiling" if maximized else "floating"
+        window = ("--id", str(self.window()["id"]))
+        action = ("niri", "msg", "action")
+        self.run(*action, f"move-window-to-{layout}", *window)
+        if not maximized:
+            # Floating windows keep the size they had.
+            self.run(*action, "set-window-width", *window, "580")
+            self.run(*action, "set-window-height", *window, "340")
+
+
+class FakeCard(Desktop):
+    """Compositor that needs a graphics card, but accepts the one of the vkms module."""
+
+    @staticmethod
+    def find_card():
+        for card in Path("/sys/class/drm").glob("card?"):
+            if "vkms" in str(card.resolve()):
+                return f"/dev/dri/{card.name}"
+        return None
+
+    @classmethod
+    def is_supported(cls):
+        # The README explains how to add the card and start seatd.
+        return cls.find_card() and Path("/run/seatd.sock").exists()
+
+    def start_screen(self):
+        self.env["LIBSEAT_BACKEND"] = "seatd"
+        self.env["AQ_DRM_DEVICES"] = self.env["WLR_DRM_DEVICES"] = self.find_card()
+
+
+class Hyprland(FakeCard, WaylandTools):
+    """Hyprland on a fake graphics card."""
+
+    programs = ("Hyprland", "hyprctl", "seatd", "wtype", "grim", "dbus-daemon")
+    session = {
+        "XDG_SESSION_TYPE": "wayland",
+        "XDG_CURRENT_DESKTOP": "Hyprland",
+        "GDK_BACKEND": "wayland",
+    }
+    window_system = "hyprland"
+    maximized = True
+    cannot_drop = "Escape cancels drags"
+
+    def start_screen(self):
+        super().start_screen()
+        self.env.pop("WAYLAND_DISPLAY", None)
+        self.env.pop("DISPLAY", None)
+        config = self.folder / "hyprland.lua"
+        config.write_text(
+            'hl.monitor({ output = "", mode = "1280x800", position = "0x0", scale = 1 })\n'
+            "hl.config({ misc = { disable_hyprland_logo = true }, "
+            "animations = { enabled = false }, "
+            "ecosystem = { no_update_news = true, no_donation_nag = true } })\n"
+        )
+        with open(self.folder / "hyprland.err", "w") as errors:
+            self.processes.append(
+                Popen(
+                    ["Hyprland", "--i-am-really-stupid", "-c", config],
+                    env=self.env,
+                    stdout=errors,
+                    stderr=errors,
+                )
+            )
+        self.env["WAYLAND_DISPLAY"] = self.find_socket("wayland-*").name
+        instance = self.find_socket("hypr/*/.socket.sock").parent.name
+        self.env["HYPRLAND_INSTANCE_SIGNATURE"] = instance
+        self.keep_keyboard()
+
+    def window_position(self):
+        clients = json.loads(self.run("hyprctl", "clients", "-j").stdout)
+        return next(c["at"] for c in clients if c["title"] == "hints-test-app")
+
+    def maximize(self, maximized):
+        action = "off" if maximized else "on"
+        self.run(
+            "hyprctl", "dispatch", f'hl.dsp.window.float({{ action = "{action}" }})'
+        )
+
+
+class Mango(FakeCard, WaylandTools):
+    """mango on a fake graphics card."""
+
+    programs = ("mango", "mmsg", "seatd", "wtype", "grim", "dbus-daemon")
+    session = {
+        "XDG_SESSION_TYPE": "wayland",
+        "XDG_CURRENT_DESKTOP": "mango",
+        "GDK_BACKEND": "wayland",
+        "WLR_BACKENDS": "drm",
+        "WLR_LIBINPUT_NO_DEVICES": "1",
+        "WLR_RENDERER_ALLOW_SOFTWARE": "1",
+    }
+    window_system = "mango"
+    maximized = True
+
+    def start_screen(self):
+        super().start_screen()
+        self.env.pop("WAYLAND_DISPLAY", None)
+        self.env.pop("DISPLAY", None)
+        config = self.folder / "mango.conf"
+        # mango counts the border as part of the window, so hints would be off by it.
+        config.write_text("animations=0\nlayer_animations=0\nborder_px=0\n")
+        with open(self.folder / "mango.err", "w") as errors:
+            self.processes.append(
+                Popen(
+                    ["mango", "-c", config],
+                    env=self.env,
+                    stdout=errors,
+                    stderr=errors,
+                )
+            )
+        self.env["MANGO_INSTANCE_SIGNATURE"] = str(self.find_socket("mango*.sock"))
+        self.env["WAYLAND_DISPLAY"] = self.find_socket("wayland-*").name
+        self.keep_keyboard()
+
+    def window_position(self):
+        window = json.loads(self.run("mmsg", "get", "focusing-client").stdout)
+        return window["x"], window["y"]
+
+    def maximize(self, maximized):
+        self.run("mmsg", "dispatch", "togglefloating")
+
+
+class RemoteInput(Desktop):
+    """Keyboard and mouse through a session that stays connected."""
+
+    def press(self, key):
+        self.hold(key, 0.02)
+
+    def press_with_alt(self, key):
+        self.input.key("Alt_L", True)
+        self.press(key)
+        self.input.key("Alt_L", False)
+
+    def hold(self, key, seconds):
+        self.input.key(key, True)
+        sleep(seconds)
+        self.input.key(key, False)
+
+    def move_mouse(self, x, y):
+        self.input.move_to(x, y)
+
+
+class Kde(RemoteInput):
+    """KWin on a virtual Wayland screen."""
+
+    # hints reads the active window from the journal, so KWin has to log there.
+    programs = ("kwin_wayland", "systemd-cat", "journalctl", "gdbus", "dbus-daemon")
+    session = {
+        "XDG_SESSION_TYPE": "wayland",
+        "XDG_CURRENT_DESKTOP": "KDE",
+        "GDK_BACKEND": "wayland",
+        "KWIN_WAYLAND_NO_PERMISSION_CHECKS": "1",
+    }
+    window_system = "plasmashell"
+
+    has_bar = True
+    cannot_drop = "drags are refused, because hints takes the keyboard after the click"
+    # KDE asks for permission to take screenshots.
+    backends = ("atspi",)
+
+    def start_screen(self):
+        self.env.pop("DISPLAY", None)
+        self.env["WAYLAND_DISPLAY"] = "wayland-hints"
+        size = ("--width", "1280", "--height", "800")
+        command = ("systemd-cat", "kwin_wayland", "--virtual", "--no-lockscreen")
+        self.processes.append(
+            Popen([*command, *size, "--socket", "wayland-hints"], env=self.env)
+        )
+        wait_for((self.runtime / "wayland-hints").is_socket, "KWin did not start")
+        with pytest.MonkeyPatch.context() as patch:
+            for name in ("XDG_RUNTIME_DIR", "WAYLAND_DISPLAY"):
+                patch.setenv(name, self.env[name])
+            self.input = FakeInput()
+        self.press("Shift_L")
+        self.move_mouse(0, 0)
+
+    def kwin(self, path, method, *arguments):
+        call = ("gdbus", "call", "--session", "-d", "org.kde.KWin", "-o", path)
+        return self.run(*call, "-m", method, *arguments).stdout
+
+    def window_position(self):
+        matches = self.kwin("/WindowsRunner", "org.kde.krunner1.Match", "hints-test")
+        window = re.search(r"\{[0-9a-f-]{36}\}", matches)[0]
+        info = self.kwin("/KWin", "org.kde.KWin.getWindowInfo", window)
+        x, y, frame_width, frame_height = (
+            float(re.search(rf"'{name}': <([-0-9.]+)>", info)[1])
+            for name in ("x", "y", "width", "height")
+        )
+        # The app doesn't know about its title bar and borders.
+        width, height = self.app.events("ready")[-1]["size"]
+        border = (frame_width - width) / 2
+        return x + border, y + frame_height - height - border
+
+    def maximize(self, maximized):
+        script = self.folder / f"maximize-{maximized}.js"
+        both = "true, true" if maximized else "false, false"
+        script.write_text(f"workspace.activeWindow.setMaximize({both});")
+        load = "org.kde.kwin.Scripting.loadScript"
+        number = re.search(r"\d+", self.kwin("/Scripting", load, str(script)))[0]
+        self.kwin(f"/Scripting/Script{number}", "org.kde.kwin.Script.run")
+        self.kwin("/Scripting", "org.kde.kwin.Scripting.unloadScript", str(script))
+
+    def screenshot(self):
+        code = (
+            "import dbus, os, sys, threading; from PIL import Image; r, w = os.pipe();"
+            "o = dbus.SessionBus().get_object('org.kde.KWin','/org/kde/KWin/ScreenShot2');"
+            "f = os.fdopen(r, 'rb'); d = []; t = threading.Thread(target=lambda: d.append(f.read())); t.start();"
+            "u = dbus.types.UnixFd(w); os.close(w);"
+            "i = o.CaptureWorkspace({}, u, dbus_interface='org.kde.KWin.ScreenShot2');"
+            "del u; t.join(5);"
+            "s = (int(i['width']), int(i['height']));"
+            "Image.frombytes('RGB', s, d[0], 'raw', 'RGBX' if int(i['format']) in (16, 17, 18) else 'BGRX', int(i['stride']), 1).save(sys.argv[1])"
+        )
+        file = self.folder / "screenshot.png"
+        self.run(sys.executable, "-c", code, str(file))
+        return Image.open(file)
 
 
 class Gnome(Desktop):
@@ -441,7 +747,7 @@ class Gnome(Desktop):
         self.with_window(f"w.{'' if maximized else 'un'}maximize({both}); true")
 
 
-class GnomeWayland(Gnome):
+class GnomeWayland(RemoteInput, Gnome):
     """GNOME on a virtual Wayland screen."""
 
     programs = ("gnome-shell", "gsettings", "gdbus", "dbus-daemon")
@@ -480,22 +786,6 @@ class GnomeWayland(Gnome):
         )
         return Image.open(file)
 
-    def press(self, key):
-        self.hold(key, 0.02)
-
-    def press_with_alt(self, key):
-        self.input.key("Alt_L", True)
-        self.press(key)
-        self.input.key("Alt_L", False)
-
-    def hold(self, key, seconds):
-        self.input.key(key, True)
-        sleep(seconds)
-        self.input.key(key, False)
-
-    def move_mouse(self, x, y):
-        self.input.move_to(x, y)
-
 
 class GnomeX11(Gnome, X11):
     """GNOME on a virtual X11 screen."""
@@ -517,14 +807,19 @@ class GnomeX11(Gnome, X11):
         self.start_gnome("--x11")
 
 
-@pytest.fixture(scope="module", params=[I3, Sway, ScaledSway, GnomeX11, GnomeWayland])
+@pytest.fixture(
+    scope="module",
+    params=[I3, Sway, ScaledSway, Niri, Hyprland, Mango, Kde, GnomeX11, GnomeWayland],
+)
 def running_desktop(request, tmp_path_factory):
-    missing = [program for program in request.param.programs if not which(program)]
-    if missing and not os.getenv("HINTS_REQUIRE_DESKTOP_TESTS"):
-        pytest.skip(f"needs {', '.join(missing)}")
-
-    if not missing and not request.param.is_supported():
-        pytest.skip("not supported by the installed version")
+    # The desktops that must not be skipped, such as "I3 Sway".
+    required = os.getenv("HINTS_REQUIRE_DESKTOPS", "").split()
+    if request.param.__name__ not in required:
+        missing = [program for program in request.param.programs if not which(program)]
+        if missing:
+            pytest.skip(f"needs {', '.join(missing)}")
+        if not request.param.is_supported():
+            pytest.skip("not supported here")
 
     desktop = request.param(tmp_path_factory.mktemp("desktop"))
     try:
@@ -561,6 +856,8 @@ def test_hints_are_drawn_on_their_buttons(running_desktop):
 
 @pytest.mark.parametrize("backend", ["atspi", "opencv"])
 def test_picking_a_hint_clicks_its_button(desktop, backend):
+    if backend not in desktop.backends:
+        pytest.skip(f"{backend} is not supported here")
     desktop.configure(backend)
 
     for name in desktop.buttons:
@@ -622,7 +919,12 @@ def test_scrolling_stops_with_the_key(desktop):
     desktop.move_mouse(x + width // 2, y + height // 2)
     scrolls = len(desktop.app.events("scroll"))
 
+    unfocused = len(desktop.app.events("unfocused"))
     hints = desktop.hints("-m", "scroll")
+    if desktop.session["XDG_SESSION_TYPE"] == "wayland":
+        # wtype can use the code of the Escape key for other keys, which closes hints
+        # if it gets the key while it's still opening.
+        desktop.app.wait_for_event("unfocused", after=unfocused)
     scrolls += wait_for_movement(desktop, "scroll", "j")
     desktop.hold("j", seconds=1)
     sleep(0.3)
@@ -636,3 +938,78 @@ def test_scrolling_stops_with_the_key(desktop):
 
     desktop.press("Escape")
     assert hints.wait(TIMEOUT) == 0
+
+
+@pytest.fixture
+def things_to_drag(desktop):
+    def show_page(signal):
+        reports = len(desktop.app.events("ready"))
+        desktop.app.process.send_signal(signal)
+        desktop.app.wait_for_event("ready", after=reports)
+
+    show_page(SIGUSR1)
+    yield desktop
+    show_page(SIGUSR2)
+
+
+def start_dragging(desktop, name):
+    presses = len(desktop.app.events("press"))
+    desktop.press_with_alt(desktop.hint_for(name))
+    assert desktop.app.wait_for_event("press", after=presses)["name"] == name
+    # hints needs a moment to take the keyboard
+    sleep(0.5)
+
+
+def test_dragging_a_slider(things_to_drag):
+    desktop = things_to_drag
+    start_dragging(desktop, "Slider")
+    for _ in range(4):
+        desktop.press("l")
+        sleep(0.05)
+    # It is 200 pixels wide and starts in the middle.
+    wait_for(
+        lambda: [e for e in desktop.app.events("slider") if e["at"] > 60],
+        "The slider did not move",
+    )
+
+    desktop.press("Escape")
+    sleep(0.3)
+    end = desktop.app.events("slider")[-1]["at"]
+    # The slider was let go, so it doesn't follow the mouse anymore.
+    x, y, _, _ = desktop.buttons["Slider"]
+    desktop.move_mouse(x + 20, y + 40)
+    sleep(0.3)
+    assert desktop.app.events("slider")[-1]["at"] == end
+
+
+def test_dragging_over_text_selects_it(things_to_drag):
+    desktop = things_to_drag
+    start_dragging(desktop, "Text")
+    selections = len(desktop.app.events("selection"))
+    for _ in range(6):
+        desktop.press("l")
+        sleep(0.05)
+    desktop.press("Escape")
+
+    desktop.app.wait_for_event("selection", after=selections)
+    sleep(0.3)
+    selected = desktop.app.events("selection")[-1]["text"]
+    assert len(selected) > 3
+
+
+def test_dragging_and_dropping(things_to_drag):
+    desktop = things_to_drag
+    if desktop.cannot_drop:
+        pytest.skip(desktop.cannot_drop)
+
+    drops = len(desktop.app.events("drop"))
+    start_dragging(desktop, "Item")
+    # The target is 260 pixels to the right.
+    for _ in range(26):
+        desktop.press("l")
+        sleep(0.03)
+    sleep(0.3)
+    desktop.press("Escape")
+
+    drop = desktop.app.wait_for_event("drop", after=drops)
+    assert drop["what"] == "Item"

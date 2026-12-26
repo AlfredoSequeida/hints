@@ -1,6 +1,11 @@
-"""App with four buttons that prints everything that happens to it as JSON."""
+"""App that prints everything that happens to it as JSON.
+
+It starts with four buttons. SIGUSR1 replaces them with things to drag, and SIGUSR2
+brings the buttons back.
+"""
 
 import json
+import signal
 
 from gi import require_version
 
@@ -14,27 +19,27 @@ def report(event, **details):
 
 
 def report_positions():
-    """Report where the buttons are.
+    """Report where the widgets are.
 
     On X11 this is the position on the screen. Wayland doesn't tell apps where
     their window is, so there it is the position in the window.
     """
     _, window_x, window_y = window.get_window().get_origin()
     positions = {}
-    for button in grid.get_children():
-        x, y = button.translate_coordinates(window, 0, 0)
-        size = button.get_allocation()
-        positions[button.get_label()] = (
+    for widget in window.get_child().get_children():
+        x, y = widget.translate_coordinates(window, 0, 0)
+        size = widget.get_allocation()
+        positions[widget.get_name()] = (
             window_x + x,
             window_y + y,
             size.width,
             size.height,
         )
-    report("ready", buttons=positions)
+    report("ready", buttons=positions, size=tuple(window.get_size()))
 
 
 def on_configure(*_):
-    # The buttons move after this event.
+    # The widgets move after this event.
     GLib.timeout_add(100, report_positions)
     return False
 
@@ -47,37 +52,95 @@ def on_scroll(_, event):
     report("scroll", steps=steps)
 
 
+def create_page(widgets):
+    page = Gtk.Grid(row_spacing=60, column_spacing=60, margin=60)
+    # The widgets stay the same when the window gets larger
+    page.set_halign(Gtk.Align.START)
+    page.set_valign(Gtk.Align.START)
+    for index, (name, widget) in enumerate(widgets.items()):
+        widget.set_name(name)
+        widget.set_size_request(200, 80)
+        widget.add_events(Gdk.EventMask.BUTTON1_MOTION_MASK)
+        widget.connect(
+            "button-press-event",
+            lambda _, event, name=name: report("press", name=name, button=event.button),
+        )
+        widget.connect(
+            "button-release-event", lambda *_, name=name: report("release", name=name)
+        )
+        widget.connect(
+            "motion-notify-event", lambda _, event: report("drag", x=event.x_root)
+        )
+        page.attach(widget, index % 2, index // 2, 1, 1)
+    page.show_all()
+    return page
+
+
+def create_slider():
+    slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+    slider.set_draw_value(False)
+    # The hint is in the middle, so that's where the handle has to be.
+    slider.set_value(50)
+    slider.connect("value-changed", lambda _: report("slider", at=slider.get_value()))
+    return slider
+
+
+def create_text():
+    text = Gtk.Entry(text="Some text that is long enough to select a part of it")
+
+    def on_selection(*_):
+        if bounds := text.get_selection_bounds():
+            report("selection", text=text.get_text()[bounds[0] : bounds[1]])
+
+    text.connect("notify::cursor-position", on_selection)
+    text.connect("notify::selection-bound", on_selection)
+    return text
+
+
+def create_item_and_target():
+    item, target = Gtk.Button(label="Item"), Gtk.Button(label="Target")
+    formats = [Gtk.TargetEntry.new("text/plain", 0, 0)]
+    copy = Gdk.DragAction.COPY
+    item.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, formats, copy)
+    item.connect("drag-data-get", lambda _w, _c, data, *_: data.set_text("Item", -1))
+    target.drag_dest_set(Gtk.DestDefaults.ALL, formats, copy)
+    target.connect(
+        "drag-data-received",
+        lambda _w, _c, _x, _y, data, *_: report("drop", what=data.get_text()),
+    )
+    return item, target
+
+
+def show_page(create):
+    window.remove(window.get_child())
+    window.add(create())
+    on_configure()
+
+
+def create_buttons():
+    names = ("Alpha", "Bravo", "Charlie", "Delta")
+    return create_page({name: Gtk.Button(label=name) for name in names})
+
+
+def create_things_to_drag():
+    item, target = create_item_and_target()
+    widgets = {"Slider": create_slider(), "Text": create_text()}
+    return create_page({**widgets, "Item": item, "Target": target})
+
+
 window = Gtk.Window(title="hints-test-app")
 window.set_decorated(False)
-grid = Gtk.Grid(row_spacing=60, column_spacing=60, margin=60)
-# The buttons stay the same when the window gets larger
-grid.set_halign(Gtk.Align.START)
-grid.set_valign(Gtk.Align.START)
-window.add(grid)
-
-for index, name in enumerate(("Alpha", "Bravo", "Charlie", "Delta")):
-    button = Gtk.Button(label=name)
-    button.set_size_request(200, 80)
-    button.add_events(Gdk.EventMask.BUTTON1_MOTION_MASK)
-    button.connect(
-        "button-press-event",
-        lambda _, event, name=name: report("press", name=name, button=event.button),
-    )
-    button.connect(
-        "button-release-event", lambda _, event, name=name: report("release", name=name)
-    )
-    button.connect(
-        "motion-notify-event", lambda _, event: report("drag", x=event.x_root)
-    )
-    grid.attach(button, index % 2, index // 2, 1, 1)
-
+window.add(create_buttons())
 window.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
 window.connect("scroll-event", on_scroll)
 window.connect(
     "key-press-event",
     lambda _, event: report("key", name=Gdk.keyval_name(event.keyval)),
 )
+window.connect("focus-out-event", lambda *_: report("unfocused"))
 window.connect("configure-event", on_configure)
 window.connect("destroy", Gtk.main_quit)
+signal.signal(signal.SIGUSR1, lambda *_: show_page(create_things_to_drag))
+signal.signal(signal.SIGUSR2, lambda *_: show_page(create_buttons))
 window.show_all()
 Gtk.main()

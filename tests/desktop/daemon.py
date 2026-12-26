@@ -13,6 +13,7 @@ from subprocess import run
 
 from evdev import ecodes
 from gnome import GnomeMouse
+from kde import KdeMouse
 from virtual_pointer import VirtualPointer
 
 from hints import service
@@ -92,6 +93,8 @@ if not os.getenv("WAYLAND_DISPLAY"):
     service.UInput = XdotoolMouse
 elif os.getenv("XDG_CURRENT_DESKTOP") == "GNOME":
     service.UInput = GnomeMouse
+elif os.getenv("XDG_CURRENT_DESKTOP") == "KDE":
+    service.UInput = KdeMouse
 else:
     service.UInput = VirtualPointer
 service.main()
