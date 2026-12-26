@@ -13,6 +13,13 @@ if TYPE_CHECKING:
 class WindowSystem:
     """Linux base window system class."""
 
+    # Whether focused_window_extents is where the window is, instead of a guess.
+    knows_window_position = True
+
+    # Whether the overlay's position is relative to the area next to any bars,
+    # instead of the whole monitor. Only for Wayland.
+    overlay_next_to_bars = False
+
     @property
     def window_system_type(self) -> WindowSystemType:
         """Get window_sysetm_type.

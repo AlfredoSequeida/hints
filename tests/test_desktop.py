@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from shutil import rmtree, which
 from signal import SIGUSR1, SIGUSR2
@@ -446,8 +447,8 @@ class Niri(WaylandTools):
     window_system = "niri"
     maximized = True
 
-    # niri doesn't tell where tiled windows are, so a bar would move them away from
-    # where hints expects them.
+    # Up to version 26.04, niri doesn't tell where tiled windows are, so a bar would move
+    # them away from where hints clicks.
     has_bar = False
 
     def start_screen(self):
@@ -483,7 +484,8 @@ class Niri(WaylandTools):
 
     def window_position(self):
         layout = self.window()["layout"]
-        tile = layout["tile_pos_in_workspace_view"] or (0, 0)
+        # Tiled windows fill the area below the bar.
+        tile = layout["tile_pos_in_workspace_view"] or (0, 40 if self.has_bar else 0)
         offset = layout["window_offset_in_tile"]
         return tile[0] + offset[0], tile[1] + offset[1]
 
@@ -496,6 +498,12 @@ class Niri(WaylandTools):
             # Floating windows keep the size they had.
             self.run(*action, "set-window-width", *window, "580")
             self.run(*action, "set-window-height", *window, "340")
+
+
+class NiriWithBar(Niri):
+    """niri with a bar at the top, only to test where hints are drawn."""
+
+    has_bar = True
 
 
 class FakeCard(Desktop):
@@ -828,6 +836,20 @@ class GnomeX11(Gnome, X11):
         self.start_gnome("--x11")
 
 
+@contextmanager
+def started(desktop):
+    try:
+        try:
+            desktop.start()
+        except Exception:
+            for log in desktop.folder.glob("*.err"):
+                print(f"{log.name}:\n{log.read_text(errors='replace')[-3000:]}")
+            raise
+        yield desktop
+    finally:
+        desktop.stop()
+
+
 @pytest.fixture(
     scope="module",
     params=[I3, Sway, ScaledSway, Niri, Hyprland, Mango, Kde, GnomeX11, GnomeWayland],
@@ -842,17 +864,8 @@ def running_desktop(request, tmp_path_factory):
         if not request.param.is_supported():
             pytest.skip("not supported here")
 
-    desktop = request.param(tmp_path_factory.mktemp("desktop"))
-    try:
-        try:
-            desktop.start()
-        except Exception:
-            for log in desktop.folder.glob("*.err"):
-                print(f"{log.name}:\n{log.read_text(errors='replace')[-3000:]}")
-            raise
+    with started(request.param(tmp_path_factory.mktemp("desktop"))) as desktop:
         yield desktop
-    finally:
-        desktop.stop()
 
 
 @pytest.fixture(params=["normal", "maximized"])
@@ -863,7 +876,17 @@ def desktop(running_desktop, request):
 
 
 def test_hints_are_drawn_on_their_buttons(running_desktop):
-    desktop = running_desktop
+    check_drawn_hints(running_desktop)
+
+
+def test_hints_are_drawn_on_their_buttons_below_a_bar(running_desktop, tmp_path):
+    if not isinstance(running_desktop, Niri):
+        pytest.skip("the other desktops already have a bar, or don't need one")
+    with started(NiriWithBar(tmp_path)) as desktop:
+        check_drawn_hints(desktop)
+
+
+def check_drawn_hints(desktop):
     desktop.configure()
     # hintsd uses the same overlay every time, so a maximized window can affect the
     # hints of the next one.

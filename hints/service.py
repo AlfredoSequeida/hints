@@ -622,6 +622,9 @@ class HintsService:
                 GtkLayerShell.Edge.TOP,
                 window_y - expected_monitor_geometry.y,
             )
+            GtkLayerShell.set_exclusive_zone(
+                window, 0 if window_system.overlay_next_to_bars else -1
+            )
 
     def _on_hints_complete(self):
         """Hide the overlay and schedule the selected mouse action.

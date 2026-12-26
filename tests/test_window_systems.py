@@ -50,16 +50,22 @@ def niri_with_layout(monkeypatch, layout):
 
 
 def test_niri_floating_window(monkeypatch):
-    layout = {"tile_pos_in_workspace_view": [100.5, 50.0], "window_size": [400, 300]}
+    layout = {
+        "tile_pos_in_workspace_view": [100.5, 50.0],
+        "window_offset_in_tile": [4.0, 4.0],
+        "window_size": [400, 300],
+    }
     window_system = niri_with_layout(monkeypatch, layout)
 
-    assert window_system.focused_window_extents == (2020, 50, 400, 300)
+    assert window_system.knows_window_position
+    assert window_system.focused_window_extents == (2024, 54, 400, 300)
 
 
 def test_niri_tiled_window_uses_the_whole_output(monkeypatch):
     layout = {"tile_pos_in_workspace_view": None, "window_size": [400, 300]}
     window_system = niri_with_layout(monkeypatch, layout)
 
+    assert not window_system.knows_window_position
     assert window_system.focused_window_extents == (1920, 0, 1280, 720)
 
 

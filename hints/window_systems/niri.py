@@ -39,6 +39,14 @@ class Niri(WindowSystem):
         return "niri"
 
     @property
+    def knows_window_position(self) -> bool:
+        """Whether niri shares the position of the focused window.
+
+        Up to version 26.04, it only does for floating windows.
+        """
+        return self._focused_window["layout"]["tile_pos_in_workspace_view"] is not None
+
+    @property
     def focused_window_extents(self) -> tuple[int, int, int, int]:
         """Get active window extents.
 
@@ -49,14 +57,15 @@ class Niri(WindowSystem):
 
         tile_pos = layout.get("tile_pos_in_workspace_view")
         if tile_pos is not None:
-            # Floating windows: niri populates tile_pos_in_workspace_view
-            x = output_logical["x"] + int(tile_pos[0])
-            y = output_logical["y"] + int(tile_pos[1])
+            # The tile includes niri's borders around the window.
+            offset = layout["window_offset_in_tile"]
+            x = output_logical["x"] + int(tile_pos[0] + offset[0])
+            y = output_logical["y"] + int(tile_pos[1] + offset[1])
             width = layout["window_size"][0]
             height = layout["window_size"][1]
         else:
-            # Tiled windows: niri IPC does not expose the screen position
-            # (https://github.com/niri-wm/niri/issues/2381). Fall back to
+            # Tiled windows: up to version 26.04, niri does not expose the screen
+            # position (https://github.com/niri-wm/niri/issues/2381). Fall back to
             # the full output geometry so hints still scans the screen.
             x = output_logical["x"]
             y = output_logical["y"]
