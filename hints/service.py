@@ -79,20 +79,28 @@ ATSPI_RETRY_INTERVAL_S = 5
 config = load_config()
 
 
-def _virtual_screen_size() -> tuple[int, int]:
-    """Size of the full virtual desktop (bounding box of all monitors).
+def _virtual_screen_rect() -> tuple[int, int, int, int]:
+    """Edges of the full virtual desktop (bounding box of all monitors).
 
-    Replaces the deprecated Gdk.Screen.get_width/get_height. Used to bound the
-    absolute uinput device so absolute positions map across all monitors.
+    Used to bound the absolute uinput device so absolute positions map across
+    all monitors. The desktop does not always start at 0,0: compositors such as
+    Hyprland allow monitors at any position, including negative ones.
+
+    :return: The edges of the desktop (min_x, min_y, max_x, max_y).
     """
     display = Gdk.Display.get_default()
-    width = 0
-    height = 0
-    for index in range(display.get_n_monitors()):
-        geometry = display.get_monitor(index).get_geometry()
-        width = max(width, geometry.x + geometry.width)
-        height = max(height, geometry.y + geometry.height)
-    return width, height
+    geometries = [
+        display.get_monitor(index).get_geometry()
+        for index in range(display.get_n_monitors())
+    ]
+    if not geometries:
+        return 0, 0, 0, 0
+    return (
+        min(geometry.x for geometry in geometries),
+        min(geometry.y for geometry in geometries),
+        max(geometry.x + geometry.width for geometry in geometries),
+        max(geometry.y + geometry.height for geometry in geometries),
+    )
 
 
 class Mouse:
@@ -101,7 +109,14 @@ class Mouse:
     This uses uinput to support both X11 and Wayland.
     """
 
-    def __init__(self, abs_max_width=10000, abs_max_height=10000, write_pause=0.03):
+    def __init__(
+        self,
+        abs_min_x=0,
+        abs_min_y=0,
+        abs_max_x=10000,
+        abs_max_y=10000,
+        write_pause=0.03,
+    ):
 
         keys = [button.value for button in MouseButton]
         self.write_pause = write_pause
@@ -128,8 +143,8 @@ class Mouse:
                             ecodes.ABS_X,
                             AbsInfo(
                                 value=0,
-                                min=0,
-                                max=abs_max_width,
+                                min=abs_min_x,
+                                max=abs_max_x,
                                 fuzz=0,
                                 flat=0,
                                 resolution=0,
@@ -139,8 +154,8 @@ class Mouse:
                             ecodes.ABS_Y,
                             AbsInfo(
                                 value=0,
-                                min=0,
-                                max=abs_max_height,
+                                min=abs_min_y,
+                                max=abs_max_y,
                                 fuzz=0,
                                 flat=0,
                                 resolution=0,
@@ -308,8 +323,8 @@ class HintsService:
         Gtk.init()
 
         self.screen = Gdk.Screen.get_default()
-        self._virtual_screen_dims = _virtual_screen_size()
-        self.mouse = Mouse(*self._virtual_screen_dims)
+        self._virtual_screen_rect = _virtual_screen_rect()
+        self.mouse = Mouse(*self._virtual_screen_rect)
 
         # Hint overlay state. Only one overlay may be active at a time.
         self._overlay_active = False
@@ -423,22 +438,22 @@ class HintsService:
 
         :param screen: The screen object for the event.
         """
-        new_size = _virtual_screen_size()
-        if new_size == self._virtual_screen_dims:
+        new_rect = _virtual_screen_rect()
+        if new_rect == self._virtual_screen_rect:
             return
         try:
-            new_mouse = Mouse(*new_size)
+            new_mouse = Mouse(*new_rect)
         except Exception:  # pylint: disable=broad-except
             logger.warning(
-                "Failed to recreate uinput mouse devices for size %s; keeping existing devices",
-                new_size,
+                "Failed to recreate uinput mouse devices for screen %s; keeping existing devices",
+                new_rect,
                 exc_info=True,
             )
             return
         old_mouse = self.mouse
         self.mouse = new_mouse
         self._mouse_adapter._mouse = new_mouse
-        self._virtual_screen_dims = new_size
+        self._virtual_screen_rect = new_rect
         old_mouse.close()
 
     def socket_connection(self):
