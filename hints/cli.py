@@ -13,7 +13,7 @@ terminal (verbose), guided setup, or scroll mode.
 from __future__ import annotations
 
 from argparse import ArgumentParser
-from pickle import dumps, loads
+from json import dumps, loads
 from socket import AF_UNIX, SOCK_STREAM, socket
 
 from hints import __version__
@@ -37,7 +37,7 @@ def trigger_daemon(mode: str, verbose: int) -> dict:
                     "args": (),
                     "kwargs": {"mode": mode, "verbose": verbose},
                 }
-            )
+            ).encode()
         )
         return loads(client.recv(SOCKET_MESSAGE_SIZE))
 
