@@ -1,6 +1,8 @@
 """Mango window system."""
 
+from json import loads
 from subprocess import run
+from typing import Any
 
 from hints.window_systems.window_system import WindowSystem
 
@@ -21,7 +23,14 @@ class Mango(WindowSystem):
         super().__init__()
         self._state = self._query()
 
-    def _query(self) -> dict[str, str]:
+    def _query(self) -> dict[str, Any]:
+        result = run(["mmsg", "get", "focusing-client"], capture_output=True)
+        try:
+            return loads(result.stdout)
+        except ValueError:
+            # Older versions of mango have other commands, and don't use JSON.
+            pass
+
         result = run(
             ["mmsg", "-g", "-c", "-x"],
             capture_output=True,
@@ -44,6 +53,9 @@ class Mango(WindowSystem):
 
     @property
     def focused_window_pid(self) -> int:
+        if "pid" in self._state:
+            return self._state["pid"]
+
         appid = self._state.get("appid", "")
         result = run(
             ["pgrep", "-n", appid],
