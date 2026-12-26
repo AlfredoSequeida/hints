@@ -26,15 +26,17 @@ def test_hyprland(monkeypatch):
 
 def test_sway(monkeypatch):
     rect = {"x": 10, "y": 30, "width": 800, "height": 600}
+    # The window has a border of 5 pixels.
+    inside = {"x": 5, "y": 5, "width": 790, "height": 590}
     monkeypatch.setattr(
         Sway,
         "_get_focused_window_from_sway_tree",
-        lambda _: {"rect": rect, "pid": 7, "app_id": "app"},
+        lambda _: {"rect": rect, "window_rect": inside, "pid": 7, "app_id": "app"},
     )
 
     window_system = Sway()
 
-    assert window_system.focused_window_extents == (10, 30, 800, 600)
+    assert window_system.focused_window_extents == (15, 35, 790, 590)
     assert window_system.focused_window_pid == 7
     assert window_system.focused_applicaiton_name == "app"
 
