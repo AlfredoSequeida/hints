@@ -268,6 +268,7 @@ class Mouse:
         """
         key_press_state.setdefault("start_time", time())
 
+        pixels = 1
         sensitivity = 1
         rampup_time = 1
         mouse_navigation_action = self.move
@@ -277,6 +278,7 @@ class Mouse:
         down = "j"
 
         if mode == MouseMode.MOVE.value:
+            pixels = config["mouse_move_pixel"]
             sensitivity = config["mouse_move_pixel_sensitivity"]
             rampup_time = config["mouse_move_rampup_time"]
             left = config["mouse_move_left"]
@@ -290,6 +292,7 @@ class Mouse:
             mouse_navigation_action = self.move
 
         elif mode == MouseMode.SCROLL.value:
+            pixels = config["mouse_scroll_pixel"]
             sensitivity = config["mouse_scroll_pixel_sensitivity"]
             rampup_time = config["mouse_scroll_rampup_time"]
             left = config["mouse_scroll_left"]
@@ -298,19 +301,19 @@ class Mouse:
             down = config["mouse_scroll_down"]
             mouse_navigation_action = self.scroll
 
-        key_press_state.setdefault("sensitivity", sensitivity)
+        key_press_state.setdefault("pixels", pixels)
 
         if time() - key_press_state["start_time"] >= rampup_time:
-            key_press_state["sensitivity"] += sensitivity
+            key_press_state["pixels"] += sensitivity
 
         if key == left:
-            mouse_navigation_action(-key_press_state["sensitivity"], 0, absolute=False)
+            mouse_navigation_action(-key_press_state["pixels"], 0, absolute=False)
         if key == right:
-            mouse_navigation_action(key_press_state["sensitivity"], 0, absolute=False)
+            mouse_navigation_action(key_press_state["pixels"], 0, absolute=False)
         if key == up:
-            mouse_navigation_action(0, key_press_state["sensitivity"], absolute=False)
+            mouse_navigation_action(0, key_press_state["pixels"], absolute=False)
         if key == down:
-            mouse_navigation_action(0, -key_press_state["sensitivity"], absolute=False)
+            mouse_navigation_action(0, -key_press_state["pixels"], absolute=False)
 
         return key_press_state
 
