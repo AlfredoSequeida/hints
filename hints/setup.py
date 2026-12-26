@@ -1,7 +1,9 @@
 from importlib.resources import as_file, files
 from os import getenv, getuid
 from pathlib import Path
-from subprocess import run
+from shutil import which
+from subprocess import DEVNULL, run
+from sys import argv
 from sys import exit as sys_exit
 from typing import Callable
 
@@ -19,6 +21,19 @@ USER = getenv("SUDO_USER", "$SUDO_USER")
 # Writing to both covers either setup.
 XPROFILE_FILE = Path(f"/home/{USER}/.xprofile")
 XINITRC_FILE = Path(f"/home/{USER}/.xinitrc")
+HINTSD_SERVICE_FILE = Path(f"/home/{USER}/.config/systemd/user/hintsd.service")
+HINTSD_SERVICE = """\
+[Unit]
+Description=Hints daemon
+StartLimitIntervalSec=0
+[Service]
+Type=simple
+ExecStart={hintsd}
+Restart=always
+RestartSec=1s
+[Install]
+WantedBy=default.target
+"""
 
 _is_x11 = get_window_system_type() == WindowSystemType.X11
 
@@ -173,9 +188,33 @@ def setup_udev_rules() -> Changes:
     return changes
 
 
-@setup_function("Reload services, enable and start the hintsd daemon.")
+def find_hintsd() -> str:
+    """Find the hintsd that was installed with the hints that is running."""
+    hintsd = Path(argv[0]).absolute().with_name("hintsd")
+    if hintsd.exists():
+        return str(hintsd)
+    if hintsd_in_path := which("hintsd"):
+        return hintsd_in_path
+    raise FileNotFoundError(f"Could not find hintsd in {hintsd.parent}")
+
+
+@setup_function("Create the hintsd service for your user, enable it, and start it.")
 def setup_hintsd() -> Changes:
     changes = []
+    service = HINTSD_SERVICE.format(hintsd=find_hintsd())
+
+    # Write the file as the user, because this runs as root.
+    as_user = ["sudo", "-u", USER]
+    run(as_user + ["mkdir", "-p", str(HINTSD_SERVICE_FILE.parent)], check=True)
+    run(
+        as_user + ["tee", str(HINTSD_SERVICE_FILE)],
+        input=service,
+        text=True,
+        stdout=DEVNULL,
+        check=True,
+    )
+    changes.append(f"Created {HINTSD_SERVICE_FILE}")
+
     systemctl_cmds = [["daemon-reload"], ["enable", "hintsd"], ["start", "hintsd"]]
 
     for cmd in systemctl_cmds:
