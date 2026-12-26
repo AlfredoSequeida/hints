@@ -115,7 +115,7 @@ s = setup(
         "x11",
         "wayland",
     ],
-    python_requires=">=3.10",
+    python_requires=">=3.14",
     platforms=["Linux"],
     classifiers=[
         "Intended Audience :: End Users/Desktop",
