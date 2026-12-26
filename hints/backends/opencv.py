@@ -50,7 +50,7 @@ class OpenCV(HintsBackend):
             y + h + window_extents_offsets[3],
         )
 
-        if self.window_system.window_system_name == "plasmashell":
+        if self.window_system.window_system_name in ("gnome", "plasmashell"):
             return self._crop_desktop(ImageGrab.grab(), region)
 
         return ImageGrab.grab(region)
@@ -59,9 +59,9 @@ class OpenCV(HintsBackend):
     def _crop_desktop(image: Image, region: tuple[float, float, float, float]) -> Image:
         """Crop a screenshot of the whole desktop to a region.
 
-        KDE Plasma only provides screenshots of the whole desktop. When a
-        monitor is scaled, they are larger than the desktop's logical size, which
-        is what the region uses.
+        GNOME and KDE Plasma only provide screenshots of the whole desktop. When
+        a monitor is scaled, they are larger than the desktop's logical size,
+        which is what the region uses.
 
         :param image: Screenshot of the whole desktop.
         :param region: Region to crop in logical pixels (left, top, right,
