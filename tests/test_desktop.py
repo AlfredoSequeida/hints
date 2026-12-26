@@ -321,7 +321,8 @@ class I3(X11):
 
     def start_window_manager(self):
         config = self.folder / "i3.conf"
-        config.write_text("font pango:monospace 8\n")
+        # Some versions of Xvfb tell i3 that the screen is taller than it is.
+        config.write_text("font pango:monospace 8\nfake-outputs 1280x800+0+0\n")
         self.processes.append(
             Popen(["i3", "-c", config], env=self.env, stdout=DEVNULL, stderr=DEVNULL)
         )
