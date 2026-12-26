@@ -25,12 +25,9 @@ python3Packages.buildPythonApplication rec {
 
   src = lib.cleanSource ../.;
 
-  # setup.py runs a PostInstallCommand that shells out to `uv` and writes a
-  # systemd unit into $HOME. Neither works (nor is wanted) in a Nix build: the
-  # unit is provided by the NixOS module instead.
+  # The version is only pinned for older versions of Ubuntu.
   postPatch = ''
     substituteInPlace setup.py \
-      --replace-fail '    cmdclass={"install": PostInstallCommand},' "" \
       --replace-fail '"PyGObject==3.50.0"' '"PyGObject"'
   '';
 
@@ -89,8 +86,8 @@ python3Packages.buildPythonApplication rec {
       $out/share/gnome-shell/extensions/hints@realh.co.uk
   '';
 
-  # There is no test suite, so import the modules that load the dependencies. This
-  # fails the build if a dependency is missing.
+  # The tests run in their own workflow. Importing the modules that load the
+  # dependencies fails the build if one is missing.
   doCheck = false;
 
   pythonImportsCheck = [

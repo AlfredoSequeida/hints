@@ -1,24 +1,8 @@
 import codecs
-from os import getenv, path
-from pathlib import Path
+from os import path
 from re import M, search
-from subprocess import run
 
 from setuptools import setup
-from setuptools.command.install import install
-
-
-class CouldNotFindExpectedInstallDirectory(Exception):
-    def __str__(self):
-        return (
-            "Could not find expected install directory. This is required to"
-            " setup the hintsd service. Set the 'HINTS_EXPECTED_BIN_DIR'"
-            " environment variable with the location hints will be installed"
-            " in. For example:"
-            " 'export HINTS_EXPECTED_BIN_DIR=\"$HOME/.local/bin\"'."
-            " Then attemp to re-install."
-        )
-
 
 with open("README.md", "r") as fh:
     long_description = fh.read()
@@ -37,56 +21,6 @@ def find_version(*file_paths):
     if version_match:
         return version_match.group(1)
     raise RuntimeError("Unable to find version string.")
-
-
-class PostInstallCommand(install):
-    """Post-installation for installation mode."""
-
-    def get_bin_dir(self):
-        bin_dir = ""
-
-        try:
-            pipx_bin_dir_cmd = run(
-                ["uv", "tool", "dir", "--bin"],
-                check=True,
-                capture_output=True,
-            )
-            bin_dir = pipx_bin_dir_cmd.stdout.decode("utf-8").strip()
-        except:  # pylint: disable=bare-except
-            bin_dir = getenv("HINTS_EXPECTED_BIN_DIR", "")
-
-        if not bin_dir:
-            raise CouldNotFindExpectedInstallDirectory()
-
-        return bin_dir
-
-    def install_hintsd_service(self):
-        """Install hintsd service for the current user."""
-        bin_dir = self.get_bin_dir()
-        if bin_dir:
-            user_service_directory = Path(path.expanduser("~")) / ".config/systemd/user"
-            user_service_directory.mkdir(parents=True, exist_ok=True)
-            with open(
-                user_service_directory / "hintsd.service",
-                mode="w+",
-                encoding="utf-8",
-            ) as service_file:
-                service_file.write(
-                    "[Unit]\n"
-                    "Description=Hints daemon\n"
-                    "StartLimitIntervalSec=0\n"
-                    "[Service]\n"
-                    "Type=simple\n"
-                    f"ExecStart={bin_dir}/hintsd\n"
-                    "Restart=always\n"
-                    "RestartSec=1s\n"
-                    "[Install]\n"
-                    "WantedBy=default.target\n"
-                )
-
-    def run(self):
-        install.run(self)
-        self.install_hintsd_service()
 
 
 dynamic_version = find_version("hints", "__init__.py")
@@ -129,6 +63,7 @@ s = setup(
     packages=["hints", "hints.backends", "hints.huds", "hints.window_systems"],
     include_package_data=True,
     install_requires=[
+        # Newer versions need a newer GLib than Ubuntu 24.04 has.
         "PyGObject==3.50.0",
         "pillow",
         "pyscreenshot",
@@ -144,5 +79,4 @@ s = setup(
             "hintsd = hints.service:main",
         ]
     },
-    cmdclass={"install": PostInstallCommand},
 )

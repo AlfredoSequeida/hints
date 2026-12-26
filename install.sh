@@ -89,6 +89,7 @@ install_hints() {
   local ref=""
   [ -n "$HINTS_VERSION" ] && ref="@$HINTS_VERSION"
 
+  # HINTS_EXPECTED_BIN_DIR is only needed to install 0.1.4 and older.
   HINTS_EXPECTED_BIN_DIR="$BIN_DIR" $UV_INSTALLATION_PATH/uv tool install --force "git+https://github.com/AlfredoSequeida/hints${ref}"
   $UV_INSTALLATION_PATH/uv tool update-shell
 }
