@@ -762,6 +762,7 @@ class GnomeWayland(RemoteInput, Gnome):
         "GSETTINGS_BACKEND": "keyfile",
     }
     window_system = "gnome-shell"
+    cannot_drop = "GNOME takes the keyboard while something is dragged"
 
     def start_screen(self):
         self.env.pop("DISPLAY", None)
