@@ -333,6 +333,8 @@ class I3(X11):
 class WaylandTools(Desktop):
     """What compositors that support the wlroots protocols have in common."""
 
+    # The compositors don't repeat keys: wtype sends all of them with a timestamp of 0, so
+    # hints can't tell that the key that closed it is repeated when it opens again.
     has_bar = True
     cannot_drop = "drags are refused, because hints takes the keyboard after the click"
 
@@ -394,6 +396,7 @@ class Sway(WaylandTools):
         config = self.folder / "sway.conf"
         config.write_text(
             "xwayland disable\n"
+            "input * repeat_rate 0\n"
             "default_border none\n"
             f"output HEADLESS-1 resolution 1920x1200 scale {self.scale}\n"
             "bar {\n  position top\n  status_command echo test\n}\n"
@@ -453,7 +456,7 @@ class Niri(WaylandTools):
         config.write_text(
             "hotkey-overlay { skip-at-startup; }\n"
             # Inside another desktop this is Alt, which hints uses to drag.
-            'input { mod-key-nested "Super"; }\n'
+            'input { mod-key-nested "Super"; keyboard { repeat-rate 0; }; }\n'
             "layout {\n  gaps 0\n  default-column-width { proportion 1.0; }\n"
             "  focus-ring { off; }\n  border { off; }\n}\n"
         )
@@ -536,7 +539,7 @@ class Hyprland(FakeCard, WaylandTools):
         config.write_text(
             'hl.monitor({ output = "", mode = "1280x800", position = "0x0", scale = 1 })\n'
             "hl.config({ misc = { disable_hyprland_logo = true }, "
-            "animations = { enabled = false }, "
+            "animations = { enabled = false }, input = { repeat_rate = 0 }, "
             "ecosystem = { no_update_news = true, no_donation_nag = true } })\n"
         )
         with open(self.folder / "hyprland.err", "w") as errors:
@@ -585,7 +588,9 @@ class Mango(FakeCard, WaylandTools):
         self.env.pop("DISPLAY", None)
         config = self.folder / "mango.conf"
         # mango counts the border as part of the window, so hints would be off by it.
-        config.write_text("animations=0\nlayer_animations=0\nborder_px=0\n")
+        config.write_text(
+            "animations=0\nlayer_animations=0\nborder_px=0\nrepeat_rate=0\n"
+        )
         with open(self.folder / "mango.err", "w") as errors:
             self.processes.append(
                 Popen(
