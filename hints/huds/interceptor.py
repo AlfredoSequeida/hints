@@ -27,6 +27,18 @@ require_foreign("cairo")
 from gi.repository import Gdk, GLib, Gtk
 
 
+def needs_keyboard_before_press(window_system) -> bool:
+    """Whether a drag has to start after the interceptor has the keyboard.
+
+    Hyprland releases all mouse buttons when a window like the interceptor takes the
+    keyboard. Elsewhere the button is pressed first: on GNOME, the press would take the
+    keyboard away from the interceptor.
+
+    :param window_system: The current window system.
+    """
+    return window_system is not None and window_system.window_system_name == "Hyprland"
+
+
 class InterceptorWindow(Gtk.Window):
     """Composite widget to overlay hints over a window."""
 
@@ -41,6 +53,7 @@ class InterceptorWindow(Gtk.Window):
         is_wayland=False,
         mouse=None,
         on_complete: Callable[[], None] | None = None,
+        on_keyboard: Callable[[], None] | None = None,
     ):
         """Hint overlay constructor.
 
@@ -56,6 +69,7 @@ class InterceptorWindow(Gtk.Window):
             interceptor does not deadlock talking to the daemon's own socket.
         :param on_complete: Called once the interceptor is done. When
             omitted, the window quits the GTK main loop (standalone).
+        :param on_keyboard: Called once the interceptor has the keyboard.
         """
         super().__init__(Gtk.WindowType.POPUP)
 
@@ -81,6 +95,7 @@ class InterceptorWindow(Gtk.Window):
         self.first_move = True
         self._mouse = mouse if mouse is not None else default_mouse_client
         self.on_complete = on_complete
+        self.on_keyboard = on_keyboard
 
         # composite setup
         screen = self.get_screen()
@@ -102,6 +117,7 @@ class InterceptorWindow(Gtk.Window):
         self.connect("focus-out-event", self._stop_repeating)
         self.connect("grab-broken-event", self._stop_repeating)
         self.connect("show", self.on_grab)
+        self.connect("focus-in-event", self._on_focus)
 
     def _on_destroy(self, *_):
         """Handle window teardown.
@@ -114,6 +130,12 @@ class InterceptorWindow(Gtk.Window):
             self.on_complete()
         else:
             Gtk.main_quit()
+
+    def _on_focus(self, *_):
+        """Report the first time that the window gets the keyboard."""
+        if self.on_keyboard is not None:
+            self.on_keyboard()
+        self.on_keyboard = None
 
     def _start_repeating(self, key: str, keycode: int):
         """Perform the action for a direction key until the key is released.

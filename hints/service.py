@@ -37,7 +37,7 @@ from gi.repository import Atspi, Gdk, GLib, Gtk
 
 from hints.backends.atspi import is_atspi_bus_available
 from hints.hints import create_gtk_window, gather_hints, get_window_system, load_backend
-from hints.huds.interceptor import InterceptorWindow
+from hints.huds.interceptor import InterceptorWindow, needs_keyboard_before_press
 from hints.huds.overlay import OverlayWindow
 from hints.window_systems.window_system_type import (
     WindowSystemType,
@@ -722,7 +722,15 @@ class HintsService:
         avoid the daemon deadlocking on its own socket. The overlay guard stays
         set until the interceptor closes (:meth:`_on_interceptor_complete`).
         """
-        self.mouse.click(x, y, MouseButton.LEFT.value, [MouseButtonState.DOWN.value])
+
+        def press():
+            self.mouse.click(
+                x, y, MouseButton.LEFT.value, [MouseButtonState.DOWN.value]
+            )
+
+        press_later = needs_keyboard_before_press(window_system)
+        if not press_later:
+            press()
 
         origin_x, origin_y, _w, _h = self._window_extents
         is_wayland = (
@@ -742,6 +750,7 @@ class HintsService:
                 "is_wayland": is_wayland,
                 "mouse": self._mouse_adapter,
                 "on_complete": self._on_interceptor_complete,
+                "on_keyboard": press if press_later else None,
             },
         )
 

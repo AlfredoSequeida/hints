@@ -13,7 +13,7 @@ from gi import require_version
 
 from hints.backends.exceptions import AccessibleChildrenNotFoundError
 from hints.constants import ELEMENT_DETAIL_LOG_LEVEL
-from hints.huds.interceptor import InterceptorWindow
+from hints.huds.interceptor import InterceptorWindow, needs_keyboard_before_press
 from hints.huds.overlay import OverlayWindow
 from hints.mouse import click
 from hints.mouse_enums import MouseButton, MouseButtonState
@@ -319,12 +319,18 @@ def hint_mode(
                     (),
                 )
             case "grab":
-                click(
-                    mouse_action["x"] + mouse_x_offset,
-                    mouse_action["y"] + mouse_y_offset,
-                    MouseButton.LEFT,
-                    (MouseButtonState.DOWN,),
-                )
+
+                def press():
+                    click(
+                        mouse_action["x"] + mouse_x_offset,
+                        mouse_action["y"] + mouse_y_offset,
+                        MouseButton.LEFT,
+                        (MouseButtonState.DOWN,),
+                    )
+
+                press_later = needs_keyboard_before_press(window_system)
+                if not press_later:
+                    press()
 
                 display_gtk_window(
                     window_system,
@@ -337,6 +343,7 @@ def hint_mode(
                     gtk_window_kwargs={
                         "is_wayland": window_system.window_system_type
                         == WindowSystemType.WAYLAND,
+                        "on_keyboard": press if press_later else None,
                     },
                 )
 

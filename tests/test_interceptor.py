@@ -7,8 +7,12 @@ import pytest
 from gi.repository import Gdk
 
 from hints.huds import interceptor
-from hints.huds.interceptor import InterceptorWindow
+from hints.huds.interceptor import InterceptorWindow, needs_keyboard_before_press
 from hints.mouse_enums import MouseMode
+from hints.window_systems.gnome import Gnome
+from hints.window_systems.hyprland import Hyprland
+from hints.window_systems.sway import Sway
+from hints.window_systems.x11 import X11
 
 
 class FakeGLib:
@@ -48,6 +52,7 @@ class FakeInterceptor:
     on_key_press = InterceptorWindow.on_key_press
     on_key_release = InterceptorWindow.on_key_release
     _on_destroy = InterceptorWindow._on_destroy
+    _on_focus = InterceptorWindow._on_focus
     _start_repeating = InterceptorWindow._start_repeating
     _on_repeat_delay = InterceptorWindow._on_repeat_delay
     _perform_held_key = InterceptorWindow._perform_held_key
@@ -59,6 +64,7 @@ class FakeInterceptor:
         self.key_press_state = {}
         self.first_move = False
         self.on_complete = Mock()
+        self.on_keyboard = None
         self.destroy = self._on_destroy
         self._held_keycode = self._repeat_timer = None
         self._mouse = Mock()
@@ -179,3 +185,24 @@ def test_the_exit_key_closes_without_the_daemon(window):
         window.press(Gdk.KEY_Escape)
 
     assert window.on_complete.called
+
+
+def test_getting_the_keyboard_is_reported_once(config):
+    window = FakeInterceptor(config, MouseMode.MOVE)
+    window._on_focus()
+    window.on_keyboard = report = Mock()
+
+    window._on_focus()
+    window._on_focus()
+
+    report.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    ("window_system", "expected"),
+    [(Hyprland, True), (Sway, False), (Gnome, False), (X11, False)],
+)
+def test_only_hyprland_presses_after_the_keyboard(window_system, expected):
+    window_system = window_system.__new__(window_system)
+
+    assert needs_keyboard_before_press(window_system) == expected
