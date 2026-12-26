@@ -23,7 +23,8 @@ jobs:
         include:
           - name: Tests
             os: ubuntu-latest
-            packages: kwin-wayland
+            # kwin-common has the plugin for screenshots
+            packages: kwin-wayland kwin-common
             desktops: I3 Sway ScaledSway Kde GnomeWayland
           # Has GNOME 46, which still supports X11
           - name: Tests (Ubuntu 24.04)
