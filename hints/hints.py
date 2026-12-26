@@ -115,6 +115,8 @@ def create_gtk_window(
         )
         GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.TOP, True)
         GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.LEFT, True)
+        # Position the window on the whole monitor, instead of next to any bars.
+        GtkLayerShell.set_exclusive_zone(window, -1)
         GtkLayerShell.set_layer(window, GtkLayerShell.Layer.OVERLAY)
         GtkLayerShell.set_keyboard_mode(window, GtkLayerShell.KeyboardMode.EXCLUSIVE)
         GtkLayerShell.set_namespace(
@@ -292,29 +294,21 @@ def hint_mode(
     )
 
     if mouse_action:
-
-        mouse_x_offset = 0
-        mouse_y_offset = 0
-
-        match window_system.window_system_name:
-            case "sway":
-                mouse_y_offset = window_system.bar_height
-
         logger.debug("performing '%s'", mouse_action)
 
         match mouse_action["action"]:
             case "click":
                 click(
-                    mouse_action["x"] + mouse_x_offset,
-                    mouse_action["y"] + mouse_y_offset,
+                    mouse_action["x"],
+                    mouse_action["y"],
                     mouse_action["button"],
                     (MouseButtonState.DOWN, MouseButtonState.UP),
                     mouse_action["repeat"],
                 )
             case "hover":
                 click(
-                    mouse_action["x"] + mouse_x_offset,
-                    mouse_action["y"] + mouse_y_offset,
+                    mouse_action["x"],
+                    mouse_action["y"],
                     MouseButton.LEFT,
                     (),
                 )
@@ -322,8 +316,8 @@ def hint_mode(
 
                 def press():
                     click(
-                        mouse_action["x"] + mouse_x_offset,
-                        mouse_action["y"] + mouse_y_offset,
+                        mouse_action["x"],
+                        mouse_action["y"],
                         MouseButton.LEFT,
                         (MouseButtonState.DOWN,),
                     )

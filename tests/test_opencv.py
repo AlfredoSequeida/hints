@@ -11,7 +11,7 @@ from hints.backends.opencv import OpenCV
 BUTTONS = [(40, 40, 120, 40), (220, 40, 120, 40), (40, 180, 60, 30), (260, 220, 90, 40)]
 
 
-def find_buttons(config, scale=1, size=(400, 300), name="Hyprland", bar_height=0):
+def find_buttons(config, scale=1, size=(400, 300), name="Hyprland"):
     """Find the buttons in a window at 1000,500."""
     image = Image.new("RGB", [round(side * scale) for side in size], "white")
     draw = ImageDraw.Draw(image)
@@ -22,7 +22,6 @@ def find_buttons(config, scale=1, size=(400, 300), name="Hyprland", bar_height=0
         window_system_name=name,
         focused_window_extents=(1000, 500, *size),
         focused_applicaiton_name="app",
-        bar_height=bar_height,
     )
     backend = OpenCV(config, window_system)
     backend.screenshot = lambda *_, **__: image
