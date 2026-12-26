@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import logging
 import socket
-from os import getenv, path, remove
-from pickle import dumps, loads
+from json import dumps, loads
+from os import getenv, makedirs, path, remove
 from signal import SIGINT, SIGTERM, signal
 from time import sleep, time
 from typing import Any, Iterable
@@ -391,6 +391,7 @@ class HintsService:
             except Exception:  # pylint: disable=broad-except
                 logger.debug("opencv preload failed", exc_info=True)
 
+        makedirs(path.dirname(UNIX_DOMAIN_SOCKET_FILE), mode=0o700, exist_ok=True)
         if path.exists(UNIX_DOMAIN_SOCKET_FILE):
             remove(UNIX_DOMAIN_SOCKET_FILE)
 
@@ -484,10 +485,14 @@ class HintsService:
                         "do_mouse_action": self.mouse.do_mouse_action,
                         "show_hints": self.show_hints,
                     }[method](*args, **kwargs)
-                )
+                ).encode()
             )
         except BlockingIOError:
             pass
+        except Exception:  # pylint: disable=broad-except
+            # An error here would remove the GLib timeout, and the daemon would
+            # stop listening.
+            logger.warning("Failed to handle a message", exc_info=True)
 
         return GLib.SOURCE_CONTINUE
 

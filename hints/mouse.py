@@ -8,7 +8,7 @@ Communication.
 
 from __future__ import annotations
 
-from pickle import dumps, loads
+from json import dumps, loads
 from socket import AF_UNIX, SOCK_STREAM, socket
 from typing import TYPE_CHECKING, Any
 
@@ -46,7 +46,7 @@ def send_message(method: str, *args, **kwargs) -> Any:
                     "args": args,
                     "kwargs": kwargs,
                 }
-            )
+            ).encode()
         )
         return loads(client.recv(SOCKET_MESSAGE_SIZE))
 
