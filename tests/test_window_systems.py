@@ -68,6 +68,17 @@ def test_niri_tiled_window_uses_the_whole_output(monkeypatch):
 
 
 def test_mango(monkeypatch):
+    window = {"x": -10, "y": 20, "width": 800, "height": 600, "pid": 7, "appid": "app"}
+    monkeypatch.setattr(mango, "run", output(json.dumps(window)))
+
+    window_system = mango.Mango()
+
+    assert window_system.focused_window_extents == (-10, 20, 800, 600)
+    assert window_system.focused_window_pid == 7
+    assert window_system.focused_applicaiton_name == "app"
+
+
+def test_mango_before_it_used_json(monkeypatch):
     state = "eDP-1 x 10\neDP-1 y 20\neDP-1 width 800\neDP-1 height 600\neDP-1 appid app"
     monkeypatch.setattr(mango, "run", output(state))
 
