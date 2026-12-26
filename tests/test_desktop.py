@@ -642,6 +642,7 @@ class Kde(RemoteInput):
         "XDG_CURRENT_DESKTOP": "KDE",
         "GDK_BACKEND": "wayland",
         "KWIN_WAYLAND_NO_PERMISSION_CHECKS": "1",
+        "KWIN_SCREENSHOT_NO_PERMISSION_CHECKS": "1",
     }
     window_system = "plasmashell"
 
