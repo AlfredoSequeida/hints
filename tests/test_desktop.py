@@ -11,9 +11,10 @@ import os
 import re
 import sys
 from pathlib import Path
-from shutil import which
+from shutil import rmtree, which
 from signal import SIGUSR1, SIGUSR2
 from subprocess import DEVNULL, PIPE, Popen, run
+from tempfile import mkdtemp
 from time import monotonic, sleep
 
 import pytest
@@ -85,10 +86,11 @@ class Desktop:
     def __init__(self, folder):
         self.folder = folder
         self.processes = []
-        home, self.runtime = folder / "home", folder / "run"
+        home = folder / "home"
+        # Not in the folder, because the paths of sockets can't be long.
+        self.runtime = Path(mkdtemp(prefix="hints-"))
         self.config_file = home / ".config/hints/config.json"
         self.config_file.parent.mkdir(parents=True)
-        self.runtime.mkdir(mode=0o700)
         self.env = {
             **os.environ,
             **self.session,
@@ -170,6 +172,7 @@ class Desktop:
                 process.wait(5)
             except Exception:  # pylint: disable=broad-except
                 process.kill()
+        rmtree(self.runtime, ignore_errors=True)
 
     def configure(self, backend="atspi"):
         config = {

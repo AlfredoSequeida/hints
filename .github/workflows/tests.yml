@@ -16,6 +16,7 @@ jobs:
   tests:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -60,6 +61,7 @@ jobs:
     # Has the latest versions of the compositors that Ubuntu doesn't have
     name: Tests (Arch Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     container:
       image: archlinux:latest
       # For the fake graphics card
@@ -69,7 +71,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel git python gobject-introspection \
             cairo gtk3 gtk-layer-shell libwnck3 at-spi2-core dbus libxcb \
-            xorg-server-xvfb wtype grim seatd mesa niri hyprland mangowm
+            xorg-server-xvfb libxkbcommon-x11 wtype grim seatd mesa niri hyprland mangowm
       - uses: actions/checkout@v7
       - name: Add a fake graphics card
         run: |
