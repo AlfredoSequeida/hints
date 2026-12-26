@@ -137,6 +137,7 @@ s = setup(
         "dbus-python",
         "rich",
     ],
+    extras_require={"test": ["pytest"]},
     entry_points={
         "console_scripts": [
             "hints = hints.cli:main",

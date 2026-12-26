@@ -1,0 +1,77 @@
+"""Tests for reading the focused window from each window system."""
+
+import json
+from types import SimpleNamespace
+
+from hints.window_systems import hyprland, mango, niri
+from hints.window_systems.sway import Sway
+
+
+def output(text):
+    """Stand-in for subprocess.run that returns the given output."""
+    result = SimpleNamespace(stdout=text.encode(), returncode=0)
+    return lambda *_, **__: result
+
+
+def test_hyprland(monkeypatch):
+    window = {"at": [-1920, 40], "size": [800, 600], "pid": 7, "class": "app"}
+    monkeypatch.setattr(hyprland, "run", output(json.dumps(window)))
+
+    window_system = hyprland.Hyprland()
+
+    assert window_system.focused_window_extents == (-1920, 40, 800, 600)
+    assert window_system.focused_window_pid == 7
+    assert window_system.focused_applicaiton_name == "app"
+
+
+def test_sway_excludes_the_bar(monkeypatch):
+    rects = {
+        "window": {"x": 10, "y": 30, "width": 800, "height": 600},
+        "workspace": {"height": 1050},
+        "output": {"height": 1080},
+    }
+    for name, rect in rects.items():
+        monkeypatch.setattr(
+            Sway,
+            f"_get_focused_{name}_from_sway_tree",
+            lambda _, rect=rect: {"rect": rect},
+        )
+
+    window_system = Sway()
+
+    assert window_system.bar_height == 30
+    assert window_system.focused_window_extents == (10, 0, 800, 600)
+
+
+def niri_with_layout(monkeypatch, layout):
+    # niri's answers for the focused window and the focused output, in one
+    answer = {
+        "layout": layout,
+        "logical": {"x": 1920, "y": 0, "width": 1280, "height": 720},
+    }
+    monkeypatch.setattr(niri, "run", output(json.dumps(answer)))
+    return niri.Niri()
+
+
+def test_niri_floating_window(monkeypatch):
+    layout = {"tile_pos_in_workspace_view": [100.5, 50.0], "window_size": [400, 300]}
+    window_system = niri_with_layout(monkeypatch, layout)
+
+    assert window_system.focused_window_extents == (2020, 50, 400, 300)
+
+
+def test_niri_tiled_window_uses_the_whole_output(monkeypatch):
+    layout = {"tile_pos_in_workspace_view": None, "window_size": [400, 300]}
+    window_system = niri_with_layout(monkeypatch, layout)
+
+    assert window_system.focused_window_extents == (1920, 0, 1280, 720)
+
+
+def test_mango(monkeypatch):
+    state = "eDP-1 x 10\neDP-1 y 20\neDP-1 width 800\neDP-1 height 600\neDP-1 appid app"
+    monkeypatch.setattr(mango, "run", output(state))
+
+    window_system = mango.Mango()
+
+    assert window_system.focused_window_extents == (10, 20, 800, 600)
+    assert window_system.focused_applicaiton_name == "app"
