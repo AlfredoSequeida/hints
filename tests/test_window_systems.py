@@ -24,23 +24,19 @@ def test_hyprland(monkeypatch):
     assert window_system.focused_applicaiton_name == "app"
 
 
-def test_sway_excludes_the_bar(monkeypatch):
-    rects = {
-        "window": {"x": 10, "y": 30, "width": 800, "height": 600},
-        "workspace": {"height": 1050},
-        "output": {"height": 1080},
-    }
-    for name, rect in rects.items():
-        monkeypatch.setattr(
-            Sway,
-            f"_get_focused_{name}_from_sway_tree",
-            lambda _, rect=rect: {"rect": rect},
-        )
+def test_sway(monkeypatch):
+    rect = {"x": 10, "y": 30, "width": 800, "height": 600}
+    monkeypatch.setattr(
+        Sway,
+        "_get_focused_window_from_sway_tree",
+        lambda _: {"rect": rect, "pid": 7, "app_id": "app"},
+    )
 
     window_system = Sway()
 
-    assert window_system.bar_height == 30
-    assert window_system.focused_window_extents == (10, 0, 800, 600)
+    assert window_system.focused_window_extents == (10, 30, 800, 600)
+    assert window_system.focused_window_pid == 7
+    assert window_system.focused_applicaiton_name == "app"
 
 
 def niri_with_layout(monkeypatch, layout):

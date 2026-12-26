@@ -676,15 +676,8 @@ class HintsService:
             # take longer than the interval, and the click would land on it.
             Gdk.Display.get_default().sync()
 
-            # Match the per-window-system mouse offsets that standalone
-            # hint_mode applies (e.g. sway excludes the top bar from extents).
-            mouse_x_offset = 0
-            mouse_y_offset = 0
-            if window_system is not None and window_system.window_system_name == "sway":
-                mouse_y_offset = window_system.bar_height
-
-            x = mouse_action["x"] + mouse_x_offset
-            y = mouse_action["y"] + mouse_y_offset
+            x = mouse_action["x"]
+            y = mouse_action["y"]
 
             match mouse_action["action"]:
                 case "click":

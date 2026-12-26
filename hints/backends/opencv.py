@@ -4,8 +4,18 @@ import logging
 from typing import TYPE_CHECKING
 
 import pyscreenshot as ImageGrab
-from cv2 import (CHAIN_APPROX_SIMPLE, COLOR_BGR2GRAY, INTER_AREA, RETR_LIST,
-                 Canny, boundingRect, cvtColor, dilate, findContours, resize)
+from cv2 import (
+    CHAIN_APPROX_SIMPLE,
+    COLOR_BGR2GRAY,
+    INTER_AREA,
+    RETR_LIST,
+    Canny,
+    boundingRect,
+    cvtColor,
+    dilate,
+    findContours,
+    resize,
+)
 from gi import require_version
 from numpy import array, ones, uint8
 
@@ -29,26 +39,15 @@ class OpenCV(HintsBackend):
         super().__init__(*args, **kwargs)
         self.backend_name = "opencv"
 
-    def screenshot(
-        self,
-        window_extents: tuple[int, int, int, int],
-        window_extents_offsets: tuple[int, int, int, int] = (0, 0, 0, 0),
-    ) -> Image:
+    def screenshot(self, window_extents: tuple[int, int, int, int]) -> Image:
         """Take a screenshot of a window specified by its extents.
 
         :param window_extents: The extents of a window to screenshot
             (x,y,width,height).
-        :param window_extents_offsets: Any offsets for the screenshot
-            area (window) (x,y,width,height).
         :return: Screeshot image.
         """
         x, y, w, h = window_extents
-        region = (
-            x + window_extents_offsets[0],
-            y + window_extents_offsets[1],
-            x + w + window_extents_offsets[2],
-            y + h + window_extents_offsets[3],
-        )
+        region = (x, y, x + w, y + h)
 
         if self.window_system.window_system_name in ("gnome", "plasmashell"):
             return self._crop_desktop(ImageGrab.grab(), region)
@@ -95,19 +94,8 @@ class OpenCV(HintsBackend):
         """
         children: list[Child] = []
         application_rules = self.get_application_rules()
-        window_extents_offsets = (0, 0, 0, 0)
 
-        match self.window_system.window_system_name:
-            case "sway":
-                # in sway, we need to exclude the top bar from the screenshot region
-                window_extents_offsets = (0, self.window_system.bar_height, 0, 0)
-
-        image = array(
-            self.screenshot(
-                self.window_system.focused_window_extents,
-                window_extents_offsets=window_extents_offsets,
-            )
-        )
+        image = array(self.screenshot(self.window_system.focused_window_extents))
 
         # Screenshots of scaled monitors are larger than the window's logical size,
         # so resize them to position the hints correctly.
