@@ -3,7 +3,7 @@
 Two things differ from normal use:
 
 - A virtual screen doesn't read input devices, so the mouse is a virtual pointer
-  on Wayland, and is moved with xdotool on X11.
+  on Wayland, uses remote control on GNOME, and is moved with xdotool on X11.
 - The hints are printed when they are shown, so the tests know what to type.
 """
 
@@ -12,6 +12,7 @@ import os
 from subprocess import run
 
 from evdev import ecodes
+from gnome import GnomeMouse
 from virtual_pointer import VirtualPointer
 
 from hints import service
@@ -87,5 +88,10 @@ def report_when_ready(self, window):
 
 
 OverlayWindow.on_show = report_when_ready
-service.UInput = VirtualPointer if os.getenv("WAYLAND_DISPLAY") else XdotoolMouse
+if not os.getenv("WAYLAND_DISPLAY"):
+    service.UInput = XdotoolMouse
+elif os.getenv("XDG_CURRENT_DESKTOP") == "GNOME":
+    service.UInput = GnomeMouse
+else:
+    service.UInput = VirtualPointer
 service.main()

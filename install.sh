@@ -94,6 +94,20 @@ install_hints() {
   $UV_INSTALLATION_PATH/uv tool update-shell
 }
 
+update_gnome_extension() {
+  # The extension is a link into the installation, and its path has the Python
+  # version in it. If that changes, the link has to be updated.
+  local extension="hints@realh.co.uk"
+  local link="$HOME/.local/share/gnome-shell/extensions/$extension"
+  local target=`echo $($UV_INSTALLATION_PATH/uv tool dir)/hints/lib/python3*/site-packages/hints/extensions/gnome/$extension`
+
+  if [ -L "$link" ] && [ ! -e "$link" ] && [ -d "$target" ]; then
+    print_instruction_header "Updating the GNOME extension."
+    sudo ln -sfn "$target" "$link"
+    echo "Log out and back in to load it."
+  fi
+}
+
 cleanup () {
   rm -r $UV_INSTALLATION_PATH
 }
@@ -108,5 +122,6 @@ greet() {
 install_system_dependencies
 install_uv
 install_hints
+update_gnome_extension
 cleanup
 greet

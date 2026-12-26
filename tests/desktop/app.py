@@ -50,6 +50,9 @@ def on_scroll(_, event):
 window = Gtk.Window(title="hints-test-app")
 window.set_decorated(False)
 grid = Gtk.Grid(row_spacing=60, column_spacing=60, margin=60)
+# The buttons stay the same when the window gets larger
+grid.set_halign(Gtk.Align.START)
+grid.set_valign(Gtk.Align.START)
 window.add(grid)
 
 for index, name in enumerate(("Alpha", "Bravo", "Charlie", "Delta")):

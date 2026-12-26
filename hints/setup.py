@@ -231,13 +231,20 @@ def setup_hintsd() -> Changes:
 def setup_gnome_plugin() -> Changes:
     changes = []
     gnome_extensions_dir = Path(f"/home/{USER}/.local/share/gnome-shell/extensions")
-    gnome_extensions_dir.mkdir(exist_ok=True, parents=True)
+    run(["sudo", "-u", USER, "mkdir", "-p", str(gnome_extensions_dir)], check=True)
 
     with as_file(
         files("hints") / "extensions/gnome/hints@realh.co.uk"
     ) as hints_extension_path:
         run(
             ["ln", "-sf", str(hints_extension_path), str(gnome_extensions_dir)],
+            check=True,
+        )
+        # Older versions created the folder as root, and then the user can't install
+        # other extensions.
+        link = gnome_extensions_dir / hints_extension_path.name
+        run(
+            ["chown", "-h", f"{USER}:", str(gnome_extensions_dir), str(link)],
             check=True,
         )
         changes.append(f"Symlinked hints Gnome extension to {gnome_extensions_dir}")

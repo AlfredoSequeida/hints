@@ -1,4 +1,5 @@
 import Gio from "gi://Gio";
+import GObject from "gi://GObject";
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 const { Atspi } = imports.gi;
 
@@ -149,7 +150,16 @@ class Hints {
         timeout_id = null;
       }
 
-      configure_handler_id = window.connect("configure", configure_cb);
+      if (GObject.signal_lookup("configure", window.constructor.$gtype)) {
+        configure_handler_id = window.connect("configure", configure_cb);
+      } else {
+        // GNOME 46 and 47 don't have this signal, so move the window as soon as
+        // it is shown.
+        const shown_handler_id = window.connect("shown", () => {
+          window.disconnect(shown_handler_id);
+          window.move_frame(true, x, y);
+        });
+      }
     };
 
     timeout_id = setTimeout(timeout_cb, 5000);
