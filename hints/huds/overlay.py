@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from gi import require_foreign, require_version
 
+from hints.keyboard import is_any_key_held
 from hints.mouse_enums import MouseButton
 from hints.utils import HintsConfig, keyval_in_any_layout
 
@@ -110,6 +111,9 @@ class OverlayWindow(Gtk.Window):
         self.active_layer = 0
         self._layers_dirty = True
 
+        # Set when only the release of the keys is missing to start a drag
+        self._waits_for_release = False
+
         # composite setup
         screen = self.get_screen()
         visual = screen.get_rgba_visual()
@@ -127,6 +131,7 @@ class OverlayWindow(Gtk.Window):
 
         self.connect("destroy", self._on_destroy)
         self.connect("key-press-event", self.on_key_press)
+        self.connect("key-release-event", self.on_key_release)
         self.connect("show", self.on_show)
         self.drawing_area.connect("draw", self.on_draw)
 
@@ -200,6 +205,7 @@ class OverlayWindow(Gtk.Window):
         self.num_layers = 1
         self.active_layer = 0
         self._layers_dirty = True
+        self._waits_for_release = False
 
         # Compositors can maximize the overlay when it covers a maximized window. It
         # would stay like that for the next window.
@@ -484,6 +490,8 @@ class OverlayWindow(Gtk.Window):
         # 0, so that value can't identify a repeat.
         if self.is_wayland and event.time and event.time == self._finish_key_time:
             return
+        if self._waits_for_release:
+            return
         self._last_key_time = event.time
 
         keymap = Gdk.Keymap.get_for_display(Gdk.Display.get_default())
@@ -556,6 +564,33 @@ class OverlayWindow(Gtk.Window):
                 }
             )
             # Finish last so the completion callback runs with a fully populated mouse_action.
+            if self.is_wayland and self.mouse_action["action"] == "grab":
+                self._finish_drag(event)
+            else:
+                self._finish()
+
+    def _finish_drag(self, event):
+        """Finish now, or once all keys are released if the keyboards can be read.
+
+        The keys would otherwise be released in the app, and compositors refuse to drag
+        anything if a key was used after the click.
+
+        :param event: Event of the key that completed the hint.
+        """
+        self.mouse_action["layout"] = event.group
+        self.mouse_action["read_keyboards"] = is_any_key_held()
+        if not self.mouse_action["read_keyboards"]:
+            self._finish()
+            return
+
+        self._waits_for_release = True
+        self.hints = {}
+        self.drawing_area.queue_draw()
+
+    def on_key_release(self, _, _event):
+        """Finish a drag's hint once all keys are released."""
+        if self._waits_for_release and not is_any_key_held():
+            self._waits_for_release = False
             self._finish()
 
     def on_show(self, window):

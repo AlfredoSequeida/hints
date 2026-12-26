@@ -71,6 +71,8 @@ class FakeOverlay:
     """
 
     on_key_press = OverlayWindow.on_key_press
+    on_key_release = OverlayWindow.on_key_release
+    _finish_drag = OverlayWindow._finish_drag
     update_hints = OverlayWindow.update_hints
     _finish = OverlayWindow._finish
 
@@ -91,6 +93,7 @@ class FakeOverlay:
         self.num_layers = 1
         self.active_layer = 0
         self._last_key_time = self._finish_key_time = None
+        self._waits_for_release = False
         self.open()
 
     def open(self, *hints):
@@ -106,7 +109,7 @@ class FakeOverlay:
     def press(self, key, time=1, state=NO_MODIFIER):
         keyval = key if isinstance(key, int) else ord(key)
         event = SimpleNamespace(
-            keyval=keyval, time=time, state=state, hardware_keycode=0
+            keyval=keyval, time=time, state=state, hardware_keycode=0, group=0
         )
         self.on_key_press(None, event)
 
@@ -186,6 +189,25 @@ def test_modifiers_change_the_action(window, config, modifier, action):
     window.press("s", state=Gdk.ModifierType(config[modifier]))
 
     assert window.mouse_action["action"] == action
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_a_drag_waits_for_the_keys_only_if_they_can_be_read(
+    window, config, monkeypatch, held
+):
+    held_keys = {"alt", "s"} if held else set()
+    monkeypatch.setattr(overlay, "is_any_key_held", lambda: bool(held_keys))
+
+    window.press("s", state=Gdk.ModifierType(config["grab_modifier"]))
+    assert window.mouse_action["read_keyboards"] == held
+
+    for key in sorted(held_keys):
+        window.on_complete.assert_not_called()
+        window.press("x")
+        held_keys.remove(key)
+        window.on_key_release(None, None)
+    window.on_complete.assert_called_once()
+    assert window.mouse_action["action"] == "grab"
 
 
 def test_numbers_set_the_amount_of_clicks(window):

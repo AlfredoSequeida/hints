@@ -1,9 +1,11 @@
 """Run the real hintsd on a virtual screen.
 
-Two things differ from normal use:
+Three things differ from normal use:
 
 - A virtual screen doesn't read input devices, so the mouse is a virtual pointer
   on Wayland, uses remote control on GNOME, and is moved with xdotool on X11.
+- The keyboard that is read during drags is a fake one, for the same reason, and to
+  not block the real ones.
 - The hints are printed when they are shown, so the tests know what to type.
 """
 
@@ -14,14 +16,18 @@ from subprocess import run
 from evdev import ecodes
 from gnome import GnomeMouse
 from kde import KdeMouse
+from keyboard import FakeKeyboard
 from virtual_pointer import VirtualPointer
 
+from hints import keyboard as hints_keyboard
 from hints import service
+from hints.huds.interceptor import KeyboardDrag
 from hints.huds.overlay import OverlayWindow
 
 # Buttons as X11 numbers them. The wheel also has buttons, one for each direction
 # (positive, negative).
 BUTTONS = {ecodes.BTN_LEFT: 1, ecodes.BTN_RIGHT: 3}
+FAKE_KEYS = {ecodes.KEY_L: ord("l"), ecodes.KEY_ESC: service.Gdk.KEY_Escape}
 WHEELS = {ecodes.REL_WHEEL: (4, 5), ecodes.REL_HWHEEL: (7, 6)}
 
 
@@ -89,6 +95,9 @@ def report_when_ready(self, window):
 
 
 OverlayWindow.on_show = report_when_ready
+# The keyboard layout can be the one of wtype, which only has the keys it types.
+KeyboardDrag._keyval = lambda _, keycode: FAKE_KEYS[keycode - 8]
+hints_keyboard.open_keyboards = lambda: [FakeKeyboard(os.environ["XDG_RUNTIME_DIR"])]
 if not os.getenv("WAYLAND_DISPLAY"):
     service.UInput = XdotoolMouse
 elif os.getenv("XDG_CURRENT_DESKTOP") == "GNOME":

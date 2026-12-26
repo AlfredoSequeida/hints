@@ -24,6 +24,7 @@ from PIL import Image, ImageGrab
 sys.path.append(str(Path(__file__).parent / "desktop"))
 from gnome import RemoteControl
 from kde import FakeInput
+from keyboard import FakeKeyboardKeys
 
 SCRIPTS = Path(__file__).parent / "desktop"
 EXTENSION = (
@@ -81,7 +82,7 @@ class Desktop:
 
     has_bar = False
     backends = ("atspi", "opencv")
-    # Why dragging and dropping doesn't work, if it doesn't
+    # Why dropping doesn't work if hints can't read the keyboards, if it doesn't
     cannot_drop = None
 
     def __init__(self, folder):
@@ -92,6 +93,7 @@ class Desktop:
         self.runtime = Path(mkdtemp(prefix="hints-"))
         self.config_file = home / ".config/hints/config.json"
         self.config_file.parent.mkdir(parents=True)
+        self.keyboard = FakeKeyboardKeys(self.runtime)
         self.env = {
             **os.environ,
             **self.session,
@@ -1009,27 +1011,69 @@ def things_to_drag(desktop):
     show_page(SIGUSR2)
 
 
-def start_dragging(desktop, name):
-    presses = len(desktop.app.events("press"))
-    desktop.press_with_alt(desktop.hint_for(name))
-    assert desktop.app.wait_for_event("press", after=presses)["name"] == name
-    # hints needs a moment to take the keyboard
-    sleep(0.5)
+class Drag:
+    """Drags with the keys from the keyboard itself, or from the compositor."""
+
+    def __init__(self, desktop, read_keyboards):
+        self.desktop = desktop
+        self.read_keyboards = read_keyboards
+
+    def start(self, name):
+        desktop = self.desktop
+        presses = len(desktop.app.events("press"))
+        hint = desktop.hint_for(name)
+        if self.read_keyboards:
+            for key in ("leftalt", hint):
+                desktop.keyboard.key(key, True)
+        desktop.press_with_alt(hint)
+        if self.read_keyboards:
+            sleep(0.2)
+            assert len(desktop.app.events("press")) == presses, "keys are still held"
+            for key in (hint, "leftalt"):
+                desktop.keyboard.key(key, False)
+            # The compositor has to notice a release too, which it does before that.
+            desktop.press("Shift_L")
+        assert desktop.app.wait_for_event("press", after=presses)["name"] == name
+        # hints needs a moment to take the keyboard
+        sleep(0.5)
+
+    def press(self, key):
+        if self.read_keyboards:
+            self.desktop.keyboard.key(key, True)
+            sleep(0.03)
+            self.desktop.keyboard.key(key, False)
+        else:
+            self.desktop.press(key)
+
+    def finish(self):
+        if self.read_keyboards:
+            self.press("esc")
+        else:
+            self.desktop.press("Escape")
 
 
-def test_dragging_a_slider(things_to_drag):
-    desktop = things_to_drag
-    start_dragging(desktop, "Slider")
+@pytest.fixture(params=["window", "keyboards"])
+def drag(request, things_to_drag):
+    read_keyboards = request.param == "keyboards"
+    if read_keyboards and isinstance(things_to_drag, X11):
+        pytest.skip("only used on Wayland")
+    return Drag(things_to_drag, read_keyboards)
+
+
+def test_dragging_a_slider(drag):
+    desktop = drag.desktop
+    drag.start("Slider")
+    changes = len(desktop.app.events("slider"))
     for _ in range(4):
-        desktop.press("l")
+        drag.press("l")
         sleep(0.05)
     # It is 200 pixels wide and starts in the middle.
     wait_for(
-        lambda: [e for e in desktop.app.events("slider") if e["at"] > 60],
+        lambda: [e for e in desktop.app.events("slider")[changes:] if e["at"] > 60],
         "The slider did not move",
     )
 
-    desktop.press("Escape")
+    drag.finish()
     sleep(0.3)
     end = desktop.app.events("slider")[-1]["at"]
     # The slider was let go, so it doesn't follow the mouse anymore.
@@ -1039,14 +1083,14 @@ def test_dragging_a_slider(things_to_drag):
     assert desktop.app.events("slider")[-1]["at"] == end
 
 
-def test_dragging_over_text_selects_it(things_to_drag):
-    desktop = things_to_drag
-    start_dragging(desktop, "Text")
+def test_dragging_over_text_selects_it(drag):
+    desktop = drag.desktop
+    drag.start("Text")
     selections = len(desktop.app.events("selection"))
     for _ in range(6):
-        desktop.press("l")
+        drag.press("l")
         sleep(0.05)
-    desktop.press("Escape")
+    drag.finish()
 
     desktop.app.wait_for_event("selection", after=selections)
     sleep(0.3)
@@ -1054,19 +1098,19 @@ def test_dragging_over_text_selects_it(things_to_drag):
     assert len(selected) > 3
 
 
-def test_dragging_and_dropping(things_to_drag):
-    desktop = things_to_drag
-    if desktop.cannot_drop:
+def test_dragging_and_dropping(drag):
+    desktop = drag.desktop
+    if desktop.cannot_drop and not drag.read_keyboards:
         pytest.skip(desktop.cannot_drop)
 
     drops = len(desktop.app.events("drop"))
-    start_dragging(desktop, "Item")
+    drag.start("Item")
     # The target is 260 pixels to the right.
     for _ in range(26):
-        desktop.press("l")
+        drag.press("l")
         sleep(0.03)
     sleep(0.3)
-    desktop.press("Escape")
+    drag.finish()
 
     drop = desktop.app.wait_for_event("drop", after=drops)
     assert drop["what"] == "Item"
