@@ -191,10 +191,10 @@ def get_hints(children: list[Child], alphabet: str) -> dict[str, Child]:
     if len(children) == 0:
         return hints
 
-    for child, hint in zip(
-        children,
-        product(alphabet, repeat=ceil(log(len(children)) / log(len(alphabet)))),
-    ):
+    # A single child still needs a hint with one character.
+    hint_length = max(1, ceil(log(len(children)) / log(len(alphabet))))
+
+    for child, hint in zip(children, product(alphabet, repeat=hint_length)):
         hints["".join(hint)] = child
 
     return hints

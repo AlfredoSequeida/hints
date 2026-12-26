@@ -554,7 +554,7 @@ class OverlayWindow(Gtk.Window):
 
         self.update_hints(hint_chr)
 
-        if len(self.hints) == 1:
+        if self.hint_selector_state in self.hints:
             x, y = self.hints[self.hint_selector_state].absolute_position
             x_offset, y_offset = self.hints_drawn_offsets[self.hint_selector_state]
             self.mouse_action.update(
