@@ -42,7 +42,9 @@ def load_config() -> HintsConfig:
     except FileNotFoundError:
         pass
 
-    return merge_configs(config, DEFAULT_CONFIG)
+    # Merge into a copy, so options that are removed from the file go back to
+    # their default value while the daemon is running.
+    return merge_configs(config, merge_configs(DEFAULT_CONFIG, {}))
 
 
 def _lowercase_keyval_char(keyval: int) -> str:
