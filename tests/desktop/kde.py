@@ -1,6 +1,12 @@
-"""Keyboard and mouse for KDE, which has its own protocol for fake input."""
+"""Keyboard, mouse and screenshots for KDE, which has its own interfaces for them.
 
+Running this file saves a screenshot to the given file.
+"""
+
+import os
+import sys
 from struct import pack
+from threading import Thread
 
 from evdev import ecodes
 from virtual_pointer import MANAGER_ID, WaylandClient
@@ -54,3 +60,41 @@ class KdeMouse(FakeInput):
             x, y = (self.distance.get(c, 0) for c in (ecodes.REL_X, ecodes.REL_Y))
             self.send(MANAGER_ID, 1, pack("=ii", fixed(x), fixed(y)))
         self.position, self.distance = {}, {}
+
+
+def save_screenshot(file):
+    # pylint: disable=import-outside-toplevel
+    import dbus
+    from PIL import Image
+
+    pipe, kwins_end = os.pipe()
+    received = []
+
+    def receive():
+        with os.fdopen(pipe, "rb") as image:
+            received.append(image.read())
+
+    reader = Thread(target=receive)
+    reader.start()
+    descriptor = dbus.types.UnixFd(kwins_end)
+    os.close(kwins_end)
+    screenshots = dbus.SessionBus().get_object(
+        "org.kde.KWin", "/org/kde/KWin/ScreenShot2"
+    )
+    info = screenshots.CaptureWorkspace(
+        {}, descriptor, dbus_interface="org.kde.KWin.ScreenShot2"
+    )
+    # The image ends when nobody has the pipe open for writing.
+    del descriptor
+    reader.join(5)
+
+    # See QImage::Format
+    order = "RGBX" if int(info["format"]) in (16, 17, 18) else "BGRX"
+    size = (int(info["width"]), int(info["height"]))
+    Image.frombytes(
+        "RGB", size, received[0], "raw", order, int(info["stride"]), 1
+    ).save(file)
+
+
+if __name__ == "__main__":
+    save_screenshot(sys.argv[1])

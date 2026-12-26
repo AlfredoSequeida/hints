@@ -442,6 +442,8 @@ class Niri(WaylandTools):
         config = self.folder / "niri.kdl"
         config.write_text(
             "hotkey-overlay { skip-at-startup; }\n"
+            # Inside another desktop this is Alt, which hints uses to drag.
+            'input { mod-key-nested "Super"; }\n'
             "layout {\n  gaps 0\n  default-column-width { proportion 1.0; }\n"
             "  focus-ring { off; }\n  border { off; }\n}\n"
         )
@@ -653,41 +655,40 @@ class Kde(RemoteInput):
         call = ("gdbus", "call", "--session", "-d", "org.kde.KWin", "-o", path)
         return self.run(*call, "-m", method, *arguments).stdout
 
-    def window_position(self):
-        matches = self.kwin("/WindowsRunner", "org.kde.krunner1.Match", "hints-test")
-        window = re.search(r"\{[0-9a-f-]{36}\}", matches)[0]
-        info = self.kwin("/KWin", "org.kde.KWin.getWindowInfo", window)
-        x, y, frame_width, frame_height = (
-            float(re.search(rf"'{name}': <([-0-9.]+)>", info)[1])
-            for name in ("x", "y", "width", "height")
+    def run_script(self, code):
+        """Run a script in KWin, where "app" is the window of the app."""
+        script = self.folder / "script.js"
+        find_app = 'w => w.caption == "hints-test-app"'
+        script.write_text(
+            f"const app = workspace.windowList().find({find_app});\n{code}\n"
         )
-        # The app doesn't know about its title bar and borders.
-        width, height = self.app.events("ready")[-1]["size"]
-        border = (frame_width - width) / 2
-        return x + border, y + frame_height - height - border
-
-    def maximize(self, maximized):
-        script = self.folder / f"maximize-{maximized}.js"
-        both = "true, true" if maximized else "false, false"
-        script.write_text(f"workspace.activeWindow.setMaximize({both});")
         load = "org.kde.kwin.Scripting.loadScript"
         number = re.search(r"\d+", self.kwin("/Scripting", load, str(script)))[0]
         self.kwin(f"/Scripting/Script{number}", "org.kde.kwin.Script.run")
         self.kwin("/Scripting", "org.kde.kwin.Scripting.unloadScript", str(script))
 
-    def screenshot(self):
-        code = (
-            "import dbus, os, sys, threading; from PIL import Image; r, w = os.pipe();"
-            "o = dbus.SessionBus().get_object('org.kde.KWin','/org/kde/KWin/ScreenShot2');"
-            "f = os.fdopen(r, 'rb'); d = []; t = threading.Thread(target=lambda: d.append(f.read())); t.start();"
-            "u = dbus.types.UnixFd(w); os.close(w);"
-            "i = o.CaptureWorkspace({}, u, dbus_interface='org.kde.KWin.ScreenShot2');"
-            "del u; t.join(5);"
-            "s = (int(i['width']), int(i['height']));"
-            "Image.frombytes('RGB', s, d[0], 'raw', 'RGBX' if int(i['format']) in (16, 17, 18) else 'BGRX', int(i['stride']), 1).save(sys.argv[1])"
+    def window_position(self):
+        # Without the title bar, because the app doesn't know about it. The number
+        # tells the answers in the journal apart.
+        marker = f"hints-test-{monotonic()}"
+        position = "app.clientGeometry.x, app.clientGeometry.y"
+        self.run_script(f'print("{marker}", {position});')
+        journal = ("journalctl", "_COMM=kwin_wayland", "--output=cat", "--since=-1min")
+        answer = wait_for(
+            lambda: re.search(
+                rf"{marker} ([-0-9.]+) ([-0-9.]+)", self.run(*journal).stdout
+            ),
+            "KWin did not tell where the window is",
         )
+        return float(answer[1]), float(answer[2])
+
+    def maximize(self, maximized):
+        both = "true, true" if maximized else "false, false"
+        self.run_script(f"app.setMaximize({both});")
+
+    def screenshot(self):
         file = self.folder / "screenshot.png"
-        self.run(sys.executable, "-c", code, str(file))
+        self.run(sys.executable, str(SCRIPTS / "kde.py"), str(file))
         return Image.open(file)
 
 
@@ -852,13 +853,16 @@ def test_hints_are_drawn_on_their_buttons(running_desktop):
     for maximized in (False, True, False):
         desktop.set_maximized(maximized)
         desktop.open_hints()
-        for name in desktop.buttons:
-            wait_for(
-                lambda name=name: desktop.shows_hint_on(name),
-                f"No hint is drawn on {name} (maximized: {maximized})",
-                timeout=5,
-            )
-        desktop.press("Escape")
+        try:
+            for name in desktop.buttons:
+                wait_for(
+                    lambda name=name: desktop.shows_hint_on(name),
+                    f"No hint is drawn on {name} (maximized: {maximized})",
+                    timeout=5,
+                )
+        finally:
+            # Open hints would break the next tests too.
+            desktop.press("Escape")
         wait_for(lambda: not desktop.shows_hint_on("Alpha"), "The hints stay open")
 
 
@@ -927,12 +931,15 @@ def test_scrolling_stops_with_the_key(desktop):
     desktop.move_mouse(x + width // 2, y + height // 2)
     scrolls = len(desktop.app.events("scroll"))
 
-    unfocused = len(desktop.app.events("unfocused"))
+    def app_has_keyboard(expected):
+        return desktop.app.events("focus")[-1]["has"] == expected
+
+    wait_for(lambda: app_has_keyboard(True), "The app has no keyboard")
     hints = desktop.hints("-m", "scroll")
     if desktop.session["XDG_SESSION_TYPE"] == "wayland":
         # wtype can use the code of the Escape key for other keys, which closes hints
         # if it gets the key while it's still opening.
-        desktop.app.wait_for_event("unfocused", after=unfocused)
+        wait_for(lambda: app_has_keyboard(False), "hints has no keyboard")
     scrolls += wait_for_movement(desktop, "scroll", "j")
     desktop.hold("j", seconds=1)
     sleep(0.3)

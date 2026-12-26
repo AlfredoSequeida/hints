@@ -137,7 +137,8 @@ window.connect(
     "key-press-event",
     lambda _, event: report("key", name=Gdk.keyval_name(event.keyval)),
 )
-window.connect("focus-out-event", lambda *_: report("unfocused"))
+window.connect("focus-in-event", lambda *_: report("focus", has=True))
+window.connect("focus-out-event", lambda *_: report("focus", has=False))
 window.connect("configure-event", on_configure)
 window.connect("destroy", Gtk.main_quit)
 signal.signal(signal.SIGUSR1, lambda *_: show_page(create_things_to_drag))
