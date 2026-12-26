@@ -46,6 +46,72 @@ Run the install script:
 curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash
 ```
 
+> [!NOTE]  
+> By default, the install script installs the latest release.
+> If you want to install a specific version add ` -s -- --version {version}` to the end of the command.
+> A version can be a release, commit, tag, or branch. Here are some examples:
+>
+> ```
+> curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash -s -- --version main
+> ```
+>
+> ```
+> curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash -s -- --version 0.0.7
+> ```
+
+## Nix / NixOS
+
+> [!NOTE]
+> Nix support is maintained by the community. If something doesn't work, please [open an issue](https://github.com/AlfredoSequeida/hints/issues/new) and mention that you are using Nix.
+
+NixOS users can skip the install script and the setup step below. This repository is a [flake](https://wiki.nixos.org/wiki/Flakes) that provides the package and a NixOS module which makes the changes `hints --setup` makes on other systems.
+
+Add the flake as an input:
+
+```nix
+{
+  inputs.hints.url = "github:AlfredoSequeida/hints/stable";
+}
+```
+
+The `stable` branch always points to the latest release. To use a specific release instead, replace `stable` with its version, for example `github:AlfredoSequeida/hints/0.1.2`.
+
+Then import the module and enable it:
+
+```nix
+{
+  imports = [ inputs.hints.nixosModules.default ];
+
+  services.hints = {
+    enable = true;
+    # Users that need access to /dev/uinput to synthesise mouse events.
+    users = [ "your-username" ];
+  };
+}
+```
+
+This gives you:
+
+- the `hints` and `hintsd` executables
+- access to `/dev/uinput` for the listed users, using the `uinput` group
+- the accessibility environment variables and the AT-SPI bus
+- a `hintsd` systemd user service that starts with your graphical session
+- the GNOME Shell extension. On Wayland GNOME, enable it once with `gnome-extensions enable hints@realh.co.uk`
+
+Reboot for the group membership and environment variables to take effect. You still need to bind hints to your keyboard, see step 2 of the [setup](#setup).
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `services.hints.package` | this flake's `hints` | Package to install. |
+| `services.hints.users` | `[ ]` | Users added to the `uinput` group. |
+| `services.hints.daemon.enable` | `true` | Run `hintsd` as a user service. |
+| `services.hints.daemon.wantedBy` | `[ "graphical-session.target" ]` | Use `[ "default.target" ]` for sessions that do not set up `graphical-session.target`. |
+| `services.hints.accessibility` | `true` | Set the accessibility environment variables. |
+
+On other distributions, the package works but the module is not available, so you would have to run `hintsd` and set up access to `/dev/uinput` yourself. The install script above is the easier option there.
+
+There is also an overlay (`overlays.default`, providing `pkgs.hints`) and a development shell (`nix develop`) with all of the dependencies.
+
 ## Setup
 
 1. To facilitate setup, hints ships with a setup script.
