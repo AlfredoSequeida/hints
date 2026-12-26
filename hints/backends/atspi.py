@@ -197,7 +197,41 @@ class AtspiBackend(HintsBackend):
         self.toolkit_version = ""
         self.scale_factor = 1
         self._window_extents: tuple[int, int, int, int] | None = None
+        self._window_origin = (0, 0)
         self._atspi_active_window_cache: Atspi.Accessible | None = atspi_active_window
+
+    def _get_window_origin(self, window: Atspi.Accessible) -> tuple[int, int]:
+        """Get where the visible window starts, in the positions of its elements.
+
+        Windows that draw their own title bar can have an invisible shadow around
+        them. The positions of their elements include it, but the window's extents
+        don't.
+
+        :param window: Accessible window.
+        :return: The position (x, y).
+        """
+        if self.window_system.window_system_name == "gnome":
+            # The extents already include the shadow, if the positions do.
+            return (0, 0)
+
+        extents = window.get_extents(Atspi.CoordType.WINDOW)
+
+        if self.toolkit == "gtk" and extents.width > self._window_extents[2]:
+            # GTK 3 reports the window with its shadow. The title bar is in the
+            # corner of the visible window.
+            children = [
+                window.get_child_at_index(i).get_extents(Atspi.CoordType.WINDOW)
+                for i in range(window.get_child_count())
+            ]
+            visible = [child for child in children if child.width > 0]
+            if visible:
+                return (
+                    min(child.x for child in visible),
+                    min(child.y for child in visible),
+                )
+
+        # Others, like Firefox, report the visible window.
+        return (extents.x, extents.y)
 
     def get_relative_and_absolute_extents(
         self, root: Atspi.Accessible
@@ -231,6 +265,9 @@ class AtspiBackend(HintsBackend):
             # items in corners ie: (-1,0).
             if x == -1:
                 x = abs(x)
+
+            x -= self._window_origin[0]
+            y -= self._window_origin[1]
 
             x *= self.scale_factor
             y *= self.scale_factor
@@ -536,6 +573,8 @@ class AtspiBackend(HintsBackend):
 
             self.toolkit = application.get_toolkit_name()
             self.toolkit_version = application.get_toolkit_version()
+
+            self._window_origin = self._get_window_origin(window)
 
             application_rules = self.get_application_rules()
 

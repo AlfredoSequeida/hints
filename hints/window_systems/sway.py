@@ -39,11 +39,15 @@ class Sway(WindowSystem):
 
         :return: Active window extents (x, y, width, height).
         """
+        # Includes the borders of the window, unlike window_rect, which is relative
+        # to it.
+        container = self.focused_window["rect"]
+        window = self.focused_window["window_rect"]
         return (
-            self.focused_window["rect"]["x"],
-            self.focused_window["rect"]["y"],
-            self.focused_window["rect"]["width"],
-            self.focused_window["rect"]["height"],
+            container["x"] + window["x"],
+            container["y"] + window["y"],
+            window["width"],
+            window["height"],
         )
 
     @property

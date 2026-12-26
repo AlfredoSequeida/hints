@@ -397,7 +397,7 @@ class Sway(WaylandTools):
         config.write_text(
             "xwayland disable\n"
             "input * repeat_rate 0\n"
-            "default_border none\n"
+            "default_border pixel 20\ndefault_floating_border pixel 20\n"
             f"output HEADLESS-1 resolution 1920x1200 scale {self.scale}\n"
             "bar {\n  position top\n  status_command echo test\n}\n"
         )
@@ -412,7 +412,8 @@ class Sway(WaylandTools):
     def window_position(self):
         def find_app(node):
             if node.get("name") == "hints-test-app":
-                return node["rect"]["x"], node["rect"]["y"]
+                # window_rect is inside of the border.
+                return tuple(node["rect"][i] + node["window_rect"][i] for i in "xy")
             for child in node["nodes"] + node["floating_nodes"]:
                 if position := find_app(child):
                     return position
