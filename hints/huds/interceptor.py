@@ -176,10 +176,13 @@ class InterceptorWindow(Gtk.Window):
         keyval_lower = Gdk.keyval_to_lower(resolved_keyval)
 
         if keyval_lower == self.config["exit_key"]:
-            self._mouse.click(
-                0, 0, MouseButton.LEFT, (MouseButtonState.UP,), absolute=False
-            )
-            self.destroy()
+            try:
+                self._mouse.click(
+                    0, 0, MouseButton.LEFT, (MouseButtonState.UP,), absolute=False
+                )
+            finally:
+                # Always give the keyboard back, even if hintsd is not running.
+                self.destroy()
             return
 
         if self.first_move:

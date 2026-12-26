@@ -170,3 +170,12 @@ def test_losing_the_keyboard_stops_it(window, clock):
     clock.advance(1000)
 
     assert window.steps == ["j"]
+
+
+def test_the_exit_key_closes_without_the_daemon(window):
+    window._mouse.click.side_effect = ConnectionRefusedError
+
+    with pytest.raises(ConnectionRefusedError):
+        window.press(Gdk.KEY_Escape)
+
+    assert window.on_complete.called
