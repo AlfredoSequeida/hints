@@ -172,7 +172,7 @@ pip install -e ".[test]"
 pytest
 ```
 
-The tests don't open any windows, move your mouse, or read your config. They also run on every pull request.
+The tests don't open any windows on your screen, move your mouse, or read your config. Some of them use hints on a virtual screen, with X11 (i3) and with Wayland (Sway). They need at-spi and `dbus-daemon`, and also `Xvfb`, `i3`, and `xdotool` for X11, or `sway`, `wtype`, `grim`, `jq`, and gtk-layer-shell for Wayland. If any of the programs are missing, the tests that need them are skipped. They also run on every pull request.
 
 If you fix a bug or add a feature, please add a test for it when it's practical. Some things can only be checked on a real desktop, such as how a compositor places windows. In that case, describe how you tested it in your pull request.
 
