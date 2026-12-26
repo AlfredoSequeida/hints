@@ -1,0 +1,18 @@
+# Points the stable branch to the latest release. Nix users follow this branch.
+name: Update stable branch
+
+on:
+  release:
+    types: [released]
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - run: git push --force origin HEAD:refs/heads/stable

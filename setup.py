@@ -47,7 +47,7 @@ class PostInstallCommand(install):
 
         try:
             pipx_bin_dir_cmd = run(
-                ["pipx", "environment", "--value", "PIPX_BIN_DIR"],
+                ["uv", "tool", "dir", "--bin"],
                 check=True,
                 capture_output=True,
             )
@@ -74,10 +74,12 @@ class PostInstallCommand(install):
                 service_file.write(
                     "[Unit]\n"
                     "Description=Hints daemon\n"
+                    "StartLimitIntervalSec=0\n"
                     "[Service]\n"
                     "Type=simple\n"
                     f"ExecStart={bin_dir}/hintsd\n"
                     "Restart=always\n"
+                    "RestartSec=1s\n"
                     "[Install]\n"
                     "WantedBy=default.target\n"
                 )
@@ -133,11 +135,12 @@ s = setup(
         "opencv-python",
         "evdev",
         "dbus-python",
+        "rich",
     ],
     entry_points={
         "console_scripts": [
-            "hints = hints.hints:main",
-            "hintsd = hints.mouse_service:main",
+            "hints = hints.cli:main",
+            "hintsd = hints.service:main",
         ]
     },
     cmdclass={"install": PostInstallCommand},

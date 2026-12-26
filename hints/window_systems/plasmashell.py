@@ -45,11 +45,11 @@ class Plasmashell(WindowSystem):
         script_interface = dbus.Interface(script_dbus_object, "org.kde.kwin.Script")
         script_interface.run()
 
-        comm = "kwin_wayland"
+        # NixOS wraps kwin_wayland, which changes its process name (names are cut to
+        # 15 characters). Repeating _COMM matches either name.
         journalctl_output = (
             run(
-                "journalctl _COMM="
-                + comm
+                "journalctl _COMM=kwin_wayland _COMM=.kwin_wayland-w"
                 + ' --output=cat --since "'
                 + str(start_time)
                 + '"',

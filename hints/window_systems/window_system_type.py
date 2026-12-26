@@ -4,8 +4,6 @@ from enum import Enum
 from os import getenv
 from typing import Literal
 
-from hints.window_systems.exceptions import CouldNotIdentifyWindowSystemType
-
 
 class WindowSystemType(Enum):
     """Window System types."""
@@ -14,7 +12,7 @@ class WindowSystemType(Enum):
     WAYLAND = "wayland"
 
 
-SupportedWindowSystems = Literal["x11", "sway", "hyprland"]
+SupportedWindowSystems = Literal["x11", "sway", "hyprland", "niri"]
 
 
 def get_window_system_type() -> WindowSystemType:
@@ -23,10 +21,11 @@ def get_window_system_type() -> WindowSystemType:
     :return: the type of window system.
     """
 
-    xdg_session_type = getenv("XDG_SESSION_TYPE")
-
-    if not xdg_session_type:
-        raise CouldNotIdentifyWindowSystemType()
+    # XDG_SESSION_TYPE is not always passed on to systemd user services, unlike
+    # WAYLAND_DISPLAY, which hintsd needs to connect to the compositor.
+    xdg_session_type = getenv("XDG_SESSION_TYPE") or (
+        "wayland" if getenv("WAYLAND_DISPLAY") else ""
+    )
 
     # x11 does not always report as "x11", so if it's not wayland, we assume x11.
     return (

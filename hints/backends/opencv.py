@@ -4,9 +4,13 @@ import logging
 from typing import TYPE_CHECKING
 
 import pyscreenshot as ImageGrab
-from cv2 import (CHAIN_APPROX_SIMPLE, COLOR_BGR2GRAY, RETR_LIST, Canny,
-                 boundingRect, cvtColor, dilate, findContours)
+from cv2 import (CHAIN_APPROX_SIMPLE, COLOR_BGR2GRAY, INTER_AREA, RETR_LIST,
+                 Canny, boundingRect, cvtColor, dilate, findContours, resize)
+from gi import require_version
 from numpy import array, ones, uint8
+
+require_version("Gdk", "3.0")
+from gi.repository import Gdk
 
 from hints.backends.backend import HintsBackend
 from hints.backends.exceptions import AccessibleChildrenNotFoundError
@@ -39,12 +43,48 @@ class OpenCV(HintsBackend):
         :return: Screeshot image.
         """
         x, y, w, h = window_extents
-        return ImageGrab.grab(
+        region = (
+            x + window_extents_offsets[0],
+            y + window_extents_offsets[1],
+            x + w + window_extents_offsets[2],
+            y + h + window_extents_offsets[3],
+        )
+
+        if self.window_system.window_system_name in ("gnome", "plasmashell"):
+            return self._crop_desktop(ImageGrab.grab(), region)
+
+        return ImageGrab.grab(region)
+
+    @staticmethod
+    def _crop_desktop(image: Image, region: tuple[float, float, float, float]) -> Image:
+        """Crop a screenshot of the whole desktop to a region.
+
+        GNOME and KDE Plasma only provide screenshots of the whole desktop. When
+        a monitor is scaled, they are larger than the desktop's logical size,
+        which is what the region uses.
+
+        :param image: Screenshot of the whole desktop.
+        :param region: Region to crop in logical pixels (left, top, right,
+            bottom).
+        :return: Cropped image.
+        """
+        display = Gdk.Display.get_default()
+        monitors = [
+            display.get_monitor(index).get_geometry()
+            for index in range(display.get_n_monitors())
+        ]
+        desktop_x = min(monitor.x for monitor in monitors)
+        desktop_y = min(monitor.y for monitor in monitors)
+        desktop_right = max(monitor.x + monitor.width for monitor in monitors)
+        scale = image.width / (desktop_right - desktop_x)
+
+        left, top, right, bottom = region
+        return image.crop(
             (
-                x + window_extents_offsets[0],
-                y + window_extents_offsets[1],
-                x + w + window_extents_offsets[2],
-                y + h + window_extents_offsets[3],
+                round((left - desktop_x) * scale),
+                round((top - desktop_y) * scale),
+                round((right - desktop_x) * scale),
+                round((bottom - desktop_y) * scale),
             )
         )
 
@@ -62,13 +102,23 @@ class OpenCV(HintsBackend):
                 # in sway, we need to exclude the top bar from the screenshot region
                 window_extents_offsets = (0, self.window_system.bar_height, 0, 0)
 
+        image = array(
+            self.screenshot(
+                self.window_system.focused_window_extents,
+                window_extents_offsets=window_extents_offsets,
+            )
+        )
+
+        # Screenshots of scaled monitors are larger than the window's logical size,
+        # so resize them to position the hints correctly.
+        window_size = tuple(
+            round(size) for size in self.window_system.focused_window_extents[2:4]
+        )
+        if image.shape[1::-1] != window_size:
+            image = resize(image, window_size, interpolation=INTER_AREA)
+
         gray_image = cvtColor(
-            array(
-                self.screenshot(
-                    self.window_system.focused_window_extents,
-                    window_extents_offsets=window_extents_offsets,
-                )
-            ),
+            image,
             COLOR_BGR2GRAY,
         )
 
