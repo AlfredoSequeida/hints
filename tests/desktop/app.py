@@ -14,7 +14,11 @@ def report(event, **details):
 
 
 def report_positions():
-    """Report where the buttons are on the screen."""
+    """Report where the buttons are.
+
+    On X11 this is the position on the screen. Wayland doesn't tell apps where
+    their window is, so there it is the position in the window.
+    """
     _, window_x, window_y = window.get_window().get_origin()
     positions = {}
     for button in grid.get_children():
@@ -29,16 +33,22 @@ def report_positions():
     report("ready", buttons=positions)
 
 
-def on_focus(*_):
-    # Wait for the window manager to resize the window.
-    GLib.timeout_add(300, report_positions)
+def on_configure(*_):
+    # The buttons move after this event.
+    GLib.timeout_add(100, report_positions)
+    return False
 
 
 def on_scroll(_, event):
-    report("scroll", direction=event.direction.value_nick)
+    # One event can have several steps of the wheel.
+    has_steps, _, steps = event.get_scroll_deltas()
+    if not has_steps:
+        steps = {"down": 1, "up": -1}.get(event.direction.value_nick, 0)
+    report("scroll", steps=steps)
 
 
 window = Gtk.Window(title="hints-test-app")
+window.set_decorated(False)
 grid = Gtk.Grid(row_spacing=60, column_spacing=60, margin=60)
 window.add(grid)
 
@@ -58,13 +68,13 @@ for index, name in enumerate(("Alpha", "Bravo", "Charlie", "Delta")):
     )
     grid.attach(button, index % 2, index // 2, 1, 1)
 
-window.add_events(Gdk.EventMask.SCROLL_MASK)
+window.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
 window.connect("scroll-event", on_scroll)
 window.connect(
     "key-press-event",
     lambda _, event: report("key", name=Gdk.keyval_name(event.keyval)),
 )
-window.connect("focus-in-event", on_focus)
+window.connect("configure-event", on_configure)
 window.connect("destroy", Gtk.main_quit)
 window.show_all()
 Gtk.main()
