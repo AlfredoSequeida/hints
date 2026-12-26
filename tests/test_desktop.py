@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from shutil import rmtree, which
 from signal import SIGUSR1, SIGUSR2
-from subprocess import DEVNULL, PIPE, Popen, run
+from subprocess import DEVNULL, PIPE, CalledProcessError, Popen, run
 from tempfile import mkdtemp
 from time import monotonic, sleep
 
@@ -192,7 +192,17 @@ class Desktop:
         sleep(0.3)
 
     def run(self, *command):
-        return run(command, env=self.env, check=True, capture_output=True, text=True)
+        try:
+            return run(
+                command,
+                env=self.env,
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        except CalledProcessError as error:
+            raise RuntimeError(f"{command[0]} failed: {error.stderr}") from error
 
     def hints(self, *arguments):
         """Start the hints command."""

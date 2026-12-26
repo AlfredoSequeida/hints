@@ -74,7 +74,8 @@ def save_screenshot(file):
         with os.fdopen(pipe, "rb") as image:
             received.append(image.read())
 
-    reader = Thread(target=receive)
+    # As a daemon, so it doesn't wait forever if KWin sends nothing.
+    reader = Thread(target=receive, daemon=True)
     reader.start()
     descriptor = dbus.types.UnixFd(kwins_end)
     os.close(kwins_end)
