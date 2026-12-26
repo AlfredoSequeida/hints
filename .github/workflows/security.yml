@@ -9,6 +9,9 @@ on:
     - cron: '0 6 * * 1'  # Weekly on Mondays
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   codeql:
     name: CodeQL Analysis
@@ -18,7 +21,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4
         with:
           languages: python
@@ -26,10 +29,13 @@ jobs:
 
   pip-audit:
     name: Dependency Vulnerability Scan
+    # New vulnerabilities can be published at any time, so this doesn't run on
+    # pull requests, where it would fail for unrelated reasons.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Install system dependencies
@@ -38,7 +44,15 @@ jobs:
           sudo apt-get install -y libgirepository1.0-dev libcairo2-dev pkg-config \
             python3-dev libdbus-1-dev gir1.2-gtk-4.0
       - name: Install project
-        run: pip install -e .
+        # Python comes with older versions of pip and setuptools, which the scan
+        # would report.
+        run: |
+          pip install --upgrade pip setuptools
+          pip install -e .
       - uses: pypa/gh-action-pip-audit@v1.1.0
         with:
           local: true
+          # CVE-2026-137940 is in Pillow's ImageMath, which hints doesn't use.
+          # Remove this once a fixed Pillow is released.
+          ignore-vulns: |
+            CVE-2026-137940
