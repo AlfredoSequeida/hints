@@ -24,7 +24,7 @@ require_version("Gdk", "3.0")
 require_version("Gtk", "3.0")
 require_foreign("cairo")
 
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 
 class InterceptorWindow(Gtk.Window):
@@ -68,7 +68,15 @@ class InterceptorWindow(Gtk.Window):
             for mode in ("move", "scroll")
             for direction in ("left", "right", "up", "down")
         )
+        self.mouse_mode = (
+            MouseMode.MOVE if mouse_action["action"] == "grab" else MouseMode.SCROLL
+        )
         self.key_press_state: dict[str, Any] = {}
+
+        # The direction key being held, and the timer that repeats it.
+        self._held_key = ""
+        self._held_keycode: int | None = None
+        self._repeat_timer: int | None = None
         self.is_wayland = is_wayland
         self.first_move = True
         self._mouse = mouse if mouse is not None else default_mouse_client
@@ -90,6 +98,9 @@ class InterceptorWindow(Gtk.Window):
         self.connect("destroy", self._on_destroy)
         self.connect("key-press-event", self.on_key_press)
         self.connect("key-release-event", self.on_key_release)
+        # The key release goes elsewhere once the keyboard is lost.
+        self.connect("focus-out-event", self._stop_repeating)
+        self.connect("grab-broken-event", self._stop_repeating)
         self.connect("show", self.on_grab)
 
     def _on_destroy(self, *_):
@@ -98,17 +109,62 @@ class InterceptorWindow(Gtk.Window):
         Invokes the completion callback when one was provided (daemon
         mode), otherwise quits the GTK main loop (standalone mode).
         """
+        self._stop_repeating()
         if self.on_complete is not None:
             self.on_complete()
         else:
             Gtk.main_quit()
 
-    def on_key_release(self, *_):
-        """Handle key releases."""
-        self.key_press_state.clear()
+    def _start_repeating(self, key: str, keycode: int):
+        """Perform the action for a direction key until the key is released.
+
+        The system also repeats keys, but it waits long enough before the first
+        repeat to make the movement stutter.
+
+        :param key: The direction key.
+        :param keycode: Hardware keycode of the key.
+        """
+        self._stop_repeating()
+        self._held_key = key
+        self._held_keycode = keycode
+        self._perform_held_key()
+        self._repeat_timer = GLib.timeout_add(
+            round(self.config["mouse_repeat_delay"] * 1000), self._on_repeat_delay
+        )
+
+    def _on_repeat_delay(self) -> bool:
+        """Start repeating at the regular interval."""
+        self._repeat_timer = GLib.timeout_add(
+            round(self.config["mouse_repeat_interval"] * 1000), self._perform_held_key
+        )
+        self._perform_held_key()
+        return GLib.SOURCE_REMOVE
+
+    def _perform_held_key(self) -> bool:
+        """Move or scroll one step in the direction of the held key."""
+        self.key_press_state = self._mouse.do_mouse_action(
+            self.key_press_state, self._held_key, self.mouse_mode
+        )
+        return GLib.SOURCE_CONTINUE
+
+    def _stop_repeating(self, *_):
+        """Stop moving or scrolling."""
+        if self._repeat_timer is not None:
+            GLib.source_remove(self._repeat_timer)
+        self._repeat_timer = None
+        self._held_keycode = None
+        self.key_press_state = {}
+
+    def on_key_release(self, _, event):
+        """Handle key releases :param event: Event object."""
+        if event.hardware_keycode == self._held_keycode:
+            self._stop_repeating()
 
     def on_key_press(self, _, event):
         """Handle key presses :param event: Event object."""
+        if event.hardware_keycode == self._held_keycode:
+            # Repeated by the system
+            return
 
         resolved_keyval = (
             keyval_in_any_layout(
@@ -134,20 +190,11 @@ class InterceptorWindow(Gtk.Window):
             self._mouse.move(0, -1, absolute=False)
             self.first_move = False
 
-        if keyval_lower:
-            match self.mouse_action["action"]:
-                case "grab":
-                    self.key_press_state = self._mouse.do_mouse_action(
-                        self.key_press_state,
-                        chr(keyval_lower),
-                        MouseMode.MOVE,
-                    )
-                case "scroll":
-                    self.key_press_state = self._mouse.do_mouse_action(
-                        self.key_press_state,
-                        chr(keyval_lower),
-                        MouseMode.SCROLL,
-                    )
+        mode = "move" if self.mouse_mode == MouseMode.MOVE else "scroll"
+        for direction in ("left", "right", "up", "down"):
+            if self.config[f"mouse_{mode}_{direction}"] == chr(keyval_lower):
+                self._start_repeating(chr(keyval_lower), event.hardware_keycode)
+                break
 
     def on_grab(self, window):
         """Force keyboard grab to listen for keybaord events.

@@ -107,6 +107,9 @@ DEFAULT_CONFIG = {
     "mouse_scroll_right": "l",
     "mouse_scroll_up": "k",
     "mouse_scroll_down": "j",
+    # Seconds to hold a move/scroll key before it repeats, and between repeats.
+    "mouse_repeat_delay": 0.15,
+    "mouse_repeat_interval": 0.04,
     "mouse_move_pixel": 10,
     "mouse_move_pixel_sensitivity": 10,
     "mouse_move_rampup_time": 0.5,
