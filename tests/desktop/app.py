@@ -52,11 +52,12 @@ def on_scroll(_, event):
     report("scroll", steps=steps)
 
 
-def create_page(widgets):
+def create_page(widgets, in_corners=False):
     page = Gtk.Grid(row_spacing=60, column_spacing=60, margin=60)
-    # The widgets stay the same when the window gets larger
-    page.set_halign(Gtk.Align.START)
-    page.set_valign(Gtk.Align.START)
+    if not in_corners:
+        # The widgets stay the same when the window gets larger
+        page.set_halign(Gtk.Align.START)
+        page.set_valign(Gtk.Align.START)
     for index, (name, widget) in enumerate(widgets.items()):
         widget.set_name(name)
         widget.set_size_request(200, 80)
@@ -71,6 +72,11 @@ def create_page(widgets):
         widget.connect(
             "motion-notify-event", lambda _, event: report("drag", x=event.x_root)
         )
+        if in_corners:
+            sides = (Gtk.Align.START, Gtk.Align.END)
+            widget.set_property("expand", True)
+            widget.set_halign(sides[index % 2])
+            widget.set_valign(sides[index // 2])
         page.attach(widget, index % 2, index // 2, 1, 1)
     page.show_all()
     return page
@@ -119,7 +125,8 @@ def show_page(create):
 
 def create_buttons():
     names = ("Alpha", "Bravo", "Charlie", "Delta")
-    return create_page({name: Gtk.Button(label=name) for name in names})
+    # In the corners of the window, to notice if a part of it has no hints
+    return create_page({name: Gtk.Button(label=name) for name in names}, True)
 
 
 def create_things_to_drag():

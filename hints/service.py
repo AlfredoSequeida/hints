@@ -625,6 +625,8 @@ class HintsService:
             GtkLayerShell.set_exclusive_zone(
                 window, 0 if window_system.overlay_next_to_bars else -1
             )
+            # Resizing alone doesn't make layer-shell windows larger again.
+            window.set_size_request(window.width, window.height)
 
     def _on_hints_complete(self):
         """Hide the overlay and schedule the selected mouse action.
