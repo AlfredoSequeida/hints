@@ -672,6 +672,10 @@ class HintsService:
         try:
             logger.debug("performing '%s'", mouse_action)
 
+            # Wait until the overlay is really gone. On a busy computer that can
+            # take longer than the interval, and the click would land on it.
+            Gdk.Display.get_default().sync()
+
             # Match the per-window-system mouse offsets that standalone
             # hint_mode applies (e.g. sway excludes the top bar from extents).
             mouse_x_offset = 0

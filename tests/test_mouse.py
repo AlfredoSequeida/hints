@@ -7,7 +7,7 @@ import pytest
 from evdev import ecodes
 
 from hints import service
-from hints.mouse_enums import MouseMode
+from hints.mouse_enums import MouseButton, MouseMode
 from hints.window_systems.window_system_type import WindowSystemType
 
 
@@ -155,3 +155,27 @@ def test_holding_a_key_speeds_up_after_the_rampup_time(hold, mode, name):
     steps = hold(mode, "l", [0, 0.5, 0.9, 1, 1.1, 1.2], **options)
 
     assert [x for x, _ in steps] == [2, 2, 2, 9, 16, 23]
+
+
+def test_a_hint_is_clicked_after_the_overlay_is_gone(monkeypatch):
+    calls = []
+    display = SimpleNamespace(sync=lambda: calls.append("overlay is gone"))
+    monkeypatch.setattr(
+        service,
+        "Gdk",
+        SimpleNamespace(Display=SimpleNamespace(get_default=lambda: display)),
+    )
+    daemon = SimpleNamespace(
+        mouse=SimpleNamespace(click=lambda *_, **__: calls.append("click"))
+    )
+    action = {
+        "action": "click",
+        "x": 1,
+        "y": 2,
+        "repeat": 1,
+        "button": MouseButton.LEFT,
+    }
+
+    service.HintsService._perform_mouse_action(daemon, action, None)
+
+    assert calls == ["overlay is gone", "click"]
