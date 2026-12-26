@@ -823,7 +823,12 @@ def running_desktop(request, tmp_path_factory):
 
     desktop = request.param(tmp_path_factory.mktemp("desktop"))
     try:
-        desktop.start()
+        try:
+            desktop.start()
+        except Exception:
+            for log in desktop.folder.glob("*.err"):
+                print(f"{log.name}:\n{log.read_text(errors='replace')[-3000:]}")
+            raise
         yield desktop
     finally:
         desktop.stop()
