@@ -178,7 +178,20 @@ pip install -e ".[test]"
 pytest
 ```
 
-The tests don't open any windows on your screen, move your mouse, or read your config. Some of them use hints on a virtual screen, with X11 (i3 and GNOME) and with Wayland (Sway and GNOME). They need at-spi and `dbus-daemon`, and also `Xvfb`, `i3`, and `xdotool` for X11, or `sway`, `wtype`, `grim`, `jq`, and gtk-layer-shell for Wayland. The GNOME tests need `gnome-shell`. If any of the programs are missing, the tests that need them are skipped. They also run on every pull request.
+The tests don't open any windows on your screen, move your mouse, or read your config. Some of them use hints on a virtual screen, on every desktop that hints supports. If any of the programs a desktop needs are missing, its tests are skipped. All of them run on every pull request.
+
+All of these tests need at-spi and `dbus-daemon`, and the ones for Wayland also need gtk-layer-shell. Each desktop needs these programs:
+
+| Desktop | Programs |
+|---|---|
+| i3 | `Xvfb`, `i3`, `xdotool` |
+| Sway | `sway`, `wtype`, `grim`, `jq` |
+| niri | `Xvfb`, `niri`, `wtype`, `grim` |
+| Hyprland, mango | `Hyprland` or `mango`, `seatd`, `wtype`, `grim`, and a fake graphics card |
+| KDE | `kwin_wayland` |
+| GNOME | `gnome-shell`, and for X11 also `Xvfb`, `xdotool` |
+
+To add the fake graphics card, run `sudo modprobe vkms` and `sudo SEATD_VTBOUND=0 seatd -u $USER`. Stop `seatd` and run `sudo modprobe -r vkms` to remove it.
 
 If you fix a bug or add a feature, please add a test for it when it's practical. Some things can only be checked on a real desktop, such as how a compositor places windows. In that case, describe how you tested it in your pull request.
 
