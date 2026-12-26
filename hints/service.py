@@ -39,7 +39,10 @@ from hints.backends.atspi import is_atspi_bus_available
 from hints.hints import create_gtk_window, gather_hints, get_window_system, load_backend
 from hints.huds.interceptor import InterceptorWindow
 from hints.huds.overlay import OverlayWindow
-from hints.window_systems.window_system_type import WindowSystemType
+from hints.window_systems.window_system_type import (
+    WindowSystemType,
+    get_window_system_type,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +87,9 @@ def _virtual_screen_rect() -> tuple[int, int, int, int]:
 
     Used to bound the absolute uinput device so absolute positions map across
     all monitors. The desktop does not always start at 0,0: compositors such as
-    Hyprland allow monitors at any position, including negative ones.
+    Hyprland allow monitors at any position, including negative ones. X11 is the
+    exception: the device covers the whole X screen, which starts at 0,0 even if
+    no monitor is there.
 
     :return: The edges of the desktop (min_x, min_y, max_x, max_y).
     """
@@ -95,9 +100,10 @@ def _virtual_screen_rect() -> tuple[int, int, int, int]:
     ]
     if not geometries:
         return 0, 0, 0, 0
+    is_x11 = get_window_system_type() == WindowSystemType.X11
     return (
-        min(geometry.x for geometry in geometries),
-        min(geometry.y for geometry in geometries),
+        0 if is_x11 else min(geometry.x for geometry in geometries),
+        0 if is_x11 else min(geometry.y for geometry in geometries),
         max(geometry.x + geometry.width for geometry in geometries),
         max(geometry.y + geometry.height for geometry in geometries),
     )
@@ -396,6 +402,8 @@ class HintsService:
         GLib.timeout_add(SERVICE_LOOP_MS_INTERVAL, self.socket_connection)
 
         self.screen.connect("size-changed", self.on_size_changed)
+        # A monitor can move without changing the size of the desktop.
+        self.screen.connect("monitors-changed", self.on_size_changed)
         signal(SIGINT, self.on_interrupt)
         signal(SIGTERM, self.on_interrupt)
 
