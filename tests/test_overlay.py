@@ -65,7 +65,10 @@ def test_overlapping_hints_never_share_a_layer(seed):
 
 
 class FakeOverlay:
-    """Overlay with the real key handling, but without a window."""
+    """Overlay with the real key handling, but without a window.
+
+    Nothing is ever drawn, so this also checks that keys work before that happens.
+    """
 
     on_key_press = OverlayWindow.on_key_press
     update_hints = OverlayWindow.update_hints
@@ -96,10 +99,9 @@ class FakeOverlay:
         self.hint_selector_state = ""
         self.mouse_action = {}
         self.hints = {
-            hint: Child((x, 50), (x, 50), 10, 10)
+            hint: Child((x, 50), (x, 50), 10, 12)
             for hint, x in zip(hints or ("a", "s", "d"), (100, 200, 300))
         }
-        self.hints_drawn_offsets = {hint: (5, 6) for hint in self.hints}
 
     def press(self, key, time=1, state=NO_MODIFIER):
         keyval = key if isinstance(key, int) else ord(key)

@@ -104,8 +104,6 @@ class OverlayWindow(Gtk.Window):
         self.hover_modifier = config["hover_modifier"]
         self.grab_modifier = config["grab_modifier"]
 
-        self.hints_drawn_offsets: dict[str, tuple[float, float]] = {}
-
         # layering of overlapping hints
         self.hint_layers: dict[str, int] = {}
         self.num_layers = 1
@@ -172,7 +170,6 @@ class OverlayWindow(Gtk.Window):
         self.hint_selector_state = ""
         self.mouse_action = mouse_action
         self.launch_time = launch_time
-        self.hints_drawn_offsets = {}
 
         hints_config = config["hints"]
         self.hint_height = hints_config["hint_height"]
@@ -244,9 +241,8 @@ class OverlayWindow(Gtk.Window):
         :param cr: Cairo Context (used for text measurement).
         :param hint_value: The hint label.
         :param child: The element the hint is centered on.
-        :return: ``(hint_x, hint_y, hint_width, hint_height, hint_x_offset,
-            hint_y_offset, text_x, text_y)`` where the first four describe the
-            rectangle in window coordinates.
+        :return: ``(hint_x, hint_y, hint_width, hint_height, text_x, text_y)``
+            where the first four describe the rectangle in window coordinates.
         """
         x_loc, y_loc = child.relative_position
         utf8 = hint_value.upper() if self.hint_upercase else hint_value
@@ -271,8 +267,6 @@ class OverlayWindow(Gtk.Window):
             hint_y,
             hint_width,
             hint_height,
-            hint_x_offset,
-            hint_y_offset,
             text_x,
             text_y,
         )
@@ -378,8 +372,6 @@ class OverlayWindow(Gtk.Window):
             hint_y,
             hint_width,
             hint_height,
-            hint_x_offset,
-            hint_y_offset,
             text_x,
             text_y,
         ) = self._hint_rect(cr, hint_value, child)
@@ -394,13 +386,6 @@ class OverlayWindow(Gtk.Window):
         cr.save()
         cr.new_path()
         cr.translate(hint_x, hint_y)
-        # adding offsets so that clicks sent happen in center of hints
-        # (matching the position of hints on elements)
-        self.hints_drawn_offsets[hint_value] = (
-            hint_x_offset + hint_width / 2,
-            hint_y_offset + hint_height / 2,
-        )
-
         cr.rectangle(0, 0, hint_width, hint_height)
         cr.set_source_rgba(
             self.hint_background_r,
@@ -555,13 +540,14 @@ class OverlayWindow(Gtk.Window):
         self.update_hints(hint_chr)
 
         if self.hint_selector_state in self.hints:
-            x, y = self.hints[self.hint_selector_state].absolute_position
-            x_offset, y_offset = self.hints_drawn_offsets[self.hint_selector_state]
+            child = self.hints[self.hint_selector_state]
+            x, y = child.absolute_position
             self.mouse_action.update(
                 {
                     "action": self.mouse_action.get("action", "click"),
-                    "x": x + x_offset,
-                    "y": y + y_offset,
+                    # The center of the element, which is also where its hint is
+                    "x": x + child.width / 2,
+                    "y": y + child.height / 2,
                     "repeat": self.mouse_action.get("repeat", 1),
                     "button": self.mouse_action.get("button", MouseButton.LEFT),
                 }
