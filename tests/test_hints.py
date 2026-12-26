@@ -47,12 +47,35 @@ def test_the_next_backend_is_used_when_one_finds_nothing(config, monkeypatch):
 
     backends = {"atspi": Empty, "opencv": Working}
     monkeypatch.setattr(hints, "load_backend", backends.get)
-    window_system = SimpleNamespace(focused_window_extents=(1, 2, 3, 4))
+    window_system = SimpleNamespace(
+        focused_window_extents=(1, 2, 3, 4), knows_window_position=True
+    )
 
     found, extents = hints.gather_hints(config, window_system)
 
     assert list(found.values()) == ["child"]
     assert extents == (1, 2, 3, 4)
+
+
+@pytest.mark.parametrize(
+    "backend, knows_window_position, next_to_bars",
+    [("atspi", True, False), ("atspi", False, True), ("opencv", False, False)],
+)
+def test_overlay_is_next_to_bars_if_the_window_position_is_unknown(
+    config, monkeypatch, backend, knows_window_position, next_to_bars
+):
+    config["backends"]["enable"] = [backend]
+    child = SimpleNamespace(get_children=lambda: ["child"])
+    window_system = SimpleNamespace(
+        focused_window_extents=(1, 2, 3, 4),
+        knows_window_position=knows_window_position,
+    )
+    child.window_system = window_system
+    monkeypatch.setattr(hints, "load_backend", lambda _: lambda *_, **__: child)
+
+    hints.gather_hints(config, window_system)
+
+    assert window_system.overlay_next_to_bars == next_to_bars
 
 
 @pytest.fixture

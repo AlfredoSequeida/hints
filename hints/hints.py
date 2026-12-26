@@ -115,8 +115,10 @@ def create_gtk_window(
         )
         GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.TOP, True)
         GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.LEFT, True)
-        # Position the window on the whole monitor, instead of next to any bars.
-        GtkLayerShell.set_exclusive_zone(window, -1)
+        # -1 positions the window on the whole monitor, instead of next to any bars.
+        GtkLayerShell.set_exclusive_zone(
+            window, 0 if window_system.overlay_next_to_bars else -1
+        )
         GtkLayerShell.set_layer(window, GtkLayerShell.Layer.OVERLAY)
         GtkLayerShell.set_keyboard_mode(window, GtkLayerShell.KeyboardMode.EXCLUSIVE)
         GtkLayerShell.set_namespace(
@@ -244,6 +246,12 @@ def gather_hints(
             window_extents = current_backend.window_system.focused_window_extents
 
             if window_extents and hints:
+                # Without the window's position, these hints are relative to the
+                # window, which is next to any bars. OpenCV's are relative to the
+                # screenshot, which has the bars in it.
+                window_system.overlay_next_to_bars = (
+                    backend == "atspi" and not window_system.knows_window_position
+                )
                 return hints, window_extents
 
         except AccessibleChildrenNotFoundError:
