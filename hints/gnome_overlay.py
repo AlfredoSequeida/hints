@@ -7,6 +7,10 @@ import os
 def init_overlay_window(window: Gtk.Window,
                         window_system: WindowSystem,
                         x: int, y: int):
+    # Windows with their shadow can be taller than the screen. GNOME would make the
+    # overlay smaller and move it, unless that is its minimum size.
+    window.set_size_request(window.width, window.height)
+
     g_win_sys: Gnome = window_system    # type: ignore
     monitor = g_win_sys.focused_window_monitor
     pid = os.getpid()
