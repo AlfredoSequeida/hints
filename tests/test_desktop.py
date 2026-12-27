@@ -900,18 +900,48 @@ def check_drawn_hints(desktop):
     # hints of the next one.
     for maximized in (False, True, False):
         desktop.set_maximized(maximized)
-        desktop.open_hints()
-        try:
-            for name in desktop.buttons:
-                wait_for(
-                    lambda name=name: desktop.shows_hint_on(name),
-                    f"No hint is drawn on {name} (maximized: {maximized})",
-                    timeout=5,
-                )
-        finally:
-            # Open hints would break the next tests too.
-            desktop.press("Escape")
-        wait_for(lambda: not desktop.shows_hint_on("Alpha"), "The hints stay open")
+        check_hints_on_buttons(desktop, f"maximized: {maximized}")
+
+
+def check_hints_on_buttons(desktop, window):
+    desktop.open_hints()
+    try:
+        for name in desktop.buttons:
+            wait_for(
+                lambda name=name: desktop.shows_hint_on(name),
+                f"No hint is drawn on {name} ({window})",
+                timeout=5,
+            )
+    finally:
+        # Open hints would break the next tests too.
+        desktop.press("Escape")
+    wait_for(lambda: not desktop.shows_hint_on("Alpha"), "The hints stay open")
+
+
+def test_hints_are_drawn_on_a_window_taller_than_the_screen(running_desktop):
+    """The shadow of a window counts too, so windows can be taller than the screen."""
+    desktop = running_desktop
+    if not isinstance(desktop, GnomeWayland):
+        pytest.skip("only GNOME treats the overlay like a normal window")
+
+    def move(*rectangle):
+        reports = len(desktop.app.events("ready"))
+        rectangle = ", ".join(map(str, rectangle))
+        desktop.with_window(f"w.move_resize_frame(true, {rectangle}); true")
+        desktop.app.wait_for_event("ready", after=reports)
+        sleep(0.3)
+
+    desktop.configure()
+    desktop.set_maximized(False)
+    normal = desktop.with_window(
+        "const r = w.get_frame_rect(); [r.x, r.y, r.width, r.height]"
+    )
+    # In the corner, because GNOME would open a new window next to it.
+    move(0, 32, 640, 808)
+    try:
+        check_hints_on_buttons(desktop, "taller than the screen")
+    finally:
+        move(*normal)
 
 
 @pytest.mark.parametrize("backend", ["atspi", "opencv"])
