@@ -128,7 +128,7 @@ def window(config, monkeypatch):
         overlay,
         "Gdk",
         SimpleNamespace(
-            Display=SimpleNamespace(get_default=lambda: None),
+            Display=Mock(),
             Keymap=SimpleNamespace(get_for_display=lambda _: keymap),
             ModifierType=Gdk.ModifierType,
             keyval_to_lower=Gdk.keyval_to_lower,
@@ -191,10 +191,12 @@ def test_modifiers_change_the_action(window, config, modifier, action):
     assert window.mouse_action["action"] == action
 
 
+@pytest.mark.parametrize("is_wayland", [True, False])
 @pytest.mark.parametrize("held", [True, False])
 def test_a_drag_waits_for_the_keys_only_if_they_can_be_read(
-    window, config, monkeypatch, held
+    window, config, monkeypatch, held, is_wayland
 ):
+    window.is_wayland = is_wayland
     held_keys = {"alt", "s"} if held else set()
     monkeypatch.setattr(overlay, "is_any_key_held", lambda: bool(held_keys))
 

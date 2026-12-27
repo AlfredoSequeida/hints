@@ -564,7 +564,7 @@ class OverlayWindow(Gtk.Window):
                 }
             )
             # Finish last so the completion callback runs with a fully populated mouse_action.
-            if self.is_wayland and self.mouse_action["action"] == "grab":
+            if self.mouse_action["action"] == "grab":
                 self._finish_drag(event)
             else:
                 self._finish()
@@ -572,8 +572,8 @@ class OverlayWindow(Gtk.Window):
     def _finish_drag(self, event):
         """Finish now, or once all keys are released if the keyboards can be read.
 
-        The keys would otherwise be released in the app, and compositors refuse to drag
-        anything if a key was used after the click.
+        The keys would otherwise be released in the app, and Wayland compositors refuse
+        to drag anything if a key was used after the click.
 
         :param event: Event of the key that completed the hint.
         """

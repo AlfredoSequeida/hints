@@ -1,8 +1,9 @@
-"""Keys read from the keyboards themselves instead of from the compositor.
+"""Keys read from the keyboards themselves instead of from the compositor or X11.
 
 Wayland compositors decide who gets the keys. While something is dragged, many of them
-give the keys to nobody, or refuse the drag if a key was used after the click. Reading
-the keyboards avoids both.
+give the keys to nobody, or refuse the drag if a key was used after the click. On X11,
+only one program can take the keyboard, and some apps need it to drag something. Reading
+the keyboards avoids all of that.
 """
 
 from __future__ import annotations

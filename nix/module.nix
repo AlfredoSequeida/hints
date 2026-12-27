@@ -27,7 +27,7 @@ in
       description = ''
         Users to add to the `uinput` and `input` groups. hints needs write
         access to `/dev/uinput` to synthesise mouse events, and reads the
-        keyboards in `/dev/input` while something is dragged on Wayland.
+        keyboards in `/dev/input` while something is dragged.
       '';
     };
 

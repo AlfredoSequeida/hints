@@ -274,9 +274,10 @@ class KeyEvent(NamedTuple):
 class KeyboardDrag(MouseKeys):
     """A drag that reads the keyboards, instead of opening a window for the keys.
 
-    On Wayland, a window that takes the keyboard makes many compositors refuse or
-    cancel drags between apps, such as moving files or browser tabs. During those drags
-    it also wouldn't notice when a key is released, and keep moving the mouse.
+    A window that takes the keyboard makes many Wayland compositors refuse or cancel
+    drags between apps, such as moving files or browser tabs. During those drags it also
+    wouldn't notice when a key is released, and keep moving the mouse. On X11, some apps
+    such as Firefox can only start those drags if they can take the keyboard themselves.
     """
 
     def __init__(

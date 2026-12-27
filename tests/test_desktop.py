@@ -84,6 +84,7 @@ class Desktop:
     backends = ("atspi", "opencv")
     # Why dropping doesn't work if hints can't read the keyboards, if it doesn't
     cannot_drop = None
+    app_env = {}
 
     def __init__(self, folder):
         self.folder = folder
@@ -147,7 +148,7 @@ class Desktop:
             self.processes.append(bar.process)
             bar.wait_for_event("bar")
 
-        self.app = Process("app.py", self.env, self.folder)
+        self.app = Process("app.py", {**self.env, **self.app_env}, self.folder)
         self.processes.append(self.app.process)
         self.app.wait_for_event("ready")
 
@@ -284,6 +285,9 @@ class X11(Desktop):
 
     session = {"XDG_SESSION_TYPE": "x11", "GDK_BACKEND": "x11"}
     window_system = "x11"
+    cannot_drop = "apps like Firefox need the keyboard to drag something"
+    # Get input the older way, like Firefox. Only then GTK takes the keyboard for drags.
+    app_env = {"GDK_CORE_DEVICE_EVENTS": "1"}
 
     def start_window_manager(self):
         raise NotImplementedError()
@@ -1054,10 +1058,7 @@ class Drag:
 
 @pytest.fixture(params=["window", "keyboards"])
 def drag(request, things_to_drag):
-    read_keyboards = request.param == "keyboards"
-    if read_keyboards and isinstance(things_to_drag, X11):
-        pytest.skip("only used on Wayland")
-    return Drag(things_to_drag, read_keyboards)
+    return Drag(things_to_drag, read_keyboards=request.param == "keyboards")
 
 
 def test_dragging_a_slider(drag):

@@ -20,7 +20,7 @@ Navigate GUIs without a mouse by typing hints in combination with modifier keys.
 - click multiple times (<kbd>2</kbd><kbd>j</kbd><kbd>k</kbd>)
 - right click (<kbd>SHIFT</kbd> + <kbd>j</kbd><kbd>k</kbd>)
 - drag (<kbd>ALT</kbd> + <kbd>j</kbd><kbd>k</kbd>)
-  - On Wayland, hints reads the keys directly from your keyboard while you drag, and other programs don't receive them until you press <kbd>Esc</kbd>. This needs access to the keyboard, which the setup gives you. Without it, dragging files or browser tabs doesn't work.
+  - hints reads the keys directly from your keyboard while you drag, and other programs don't receive them until you press <kbd>Esc</kbd>. This needs access to the keyboard, which the setup gives you. Without it, dragging files or browser tabs might not work.
 - hover (<kbd>CTRL</kbd> + <kbd>j</kbd><kbd>k</kbd>)
 - scroll/move the mouse using vim key bindings (<kbd>h</kbd>,<kbd>j</kbd>,<kbd>k</kbd>,<kbd>l</kbd>)
 
