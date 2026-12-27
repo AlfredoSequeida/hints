@@ -21,7 +21,7 @@ from json import dumps, loads
 from os import getenv, makedirs, path, remove
 from signal import SIGINT, SIGTERM, signal
 from time import sleep, time
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from evdev import AbsInfo, UInput, ecodes
 from gi import require_version
@@ -37,7 +37,11 @@ from gi.repository import Atspi, Gdk, GLib, Gtk
 
 from hints.backends.atspi import is_atspi_bus_available
 from hints.hints import create_gtk_window, gather_hints, get_window_system, load_backend
-from hints.huds.interceptor import InterceptorWindow, needs_keyboard_before_press
+from hints.huds.interceptor import (
+    InterceptorWindow,
+    KeyboardDrag,
+    needs_keyboard_before_press,
+)
 from hints.huds.overlay import OverlayWindow
 from hints.window_systems.window_system_type import (
     WindowSystemType,
@@ -340,6 +344,7 @@ class HintsService:
         self._mouse_action: dict[str, Any] = {}
         self._overlay_window: OverlayWindow | None = None
         self._interceptor_window: InterceptorWindow | None = None
+        self._keyboard_drag: KeyboardDrag | None = None
         self._window_system = None
         self._window_extents: tuple[int, int, int, int] | None = None
         self._config: dict[str, Any] | None = None
@@ -698,7 +703,7 @@ class HintsService:
                 case "grab":
                     # Grab keeps the session alive via the interceptor window;
                     # the guard is released in _on_interceptor_complete.
-                    self._start_grab(x, y, window_system)
+                    self._start_grab(mouse_action, window_system)
                     return GLib.SOURCE_REMOVE
                 case _:
                     logger.debug(
@@ -711,21 +716,42 @@ class HintsService:
         self._overlay_active = False
         return GLib.SOURCE_REMOVE
 
-    def _start_grab(self, x: int, y: int, window_system):
-        """Begin a drag: press-and-hold then open the keyboard interceptor.
+    def _start_grab(self, mouse_action: dict[str, Any], window_system):
+        """Begin a drag: press-and-hold, then move the cursor with h/j/k/l.
 
-        The button is held down at the hint location and a tiny
-        keyboard-grabbing window is shown so h/j/k/l move the cursor. Mouse
+        The keys are read from the keyboards if the overlay found out that this is
+        possible. Otherwise a tiny keyboard-grabbing window receives them. Mouse
         actions run in-process via the adapter (see :class:`_DaemonMouse`) to
         avoid the daemon deadlocking on its own socket. The overlay guard stays
-        set until the interceptor closes (:meth:`_on_interceptor_complete`).
+        set until the drag ends (:meth:`_on_interceptor_complete`).
         """
 
         def press():
             self.mouse.click(
-                x, y, MouseButton.LEFT.value, [MouseButtonState.DOWN.value]
+                mouse_action["x"],
+                mouse_action["y"],
+                MouseButton.LEFT.value,
+                [MouseButtonState.DOWN.value],
             )
 
+        if mouse_action.get("read_keyboards"):
+            self._keyboard_drag = KeyboardDrag(
+                self._config,
+                mouse_action["layout"],
+                press=press,
+                on_complete=self._on_interceptor_complete,
+                on_unavailable=lambda: self._open_interceptor(press, window_system),
+                mouse=self._mouse_adapter,
+            )
+        else:
+            self._open_interceptor(press, window_system)
+
+    def _open_interceptor(self, press: Callable[[], None], window_system):
+        """Drag with the keys from a window that takes the keyboard.
+
+        :param press: Presses the mouse button where the drag starts.
+        :param window_system: The window system the overlay ran against.
+        """
         press_later = needs_keyboard_before_press(window_system)
         if not press_later:
             press()
@@ -753,8 +779,9 @@ class HintsService:
         )
 
     def _on_interceptor_complete(self):
-        """Release grab state once the interceptor window is done."""
+        """Release grab state once the drag is done."""
         self._interceptor_window = None
+        self._keyboard_drag = None
         self._overlay_active = False
 
     def run(self):

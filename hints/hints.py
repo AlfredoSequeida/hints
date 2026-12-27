@@ -13,7 +13,11 @@ from gi import require_version
 
 from hints.backends.exceptions import AccessibleChildrenNotFoundError
 from hints.constants import ELEMENT_DETAIL_LOG_LEVEL
-from hints.huds.interceptor import InterceptorWindow, needs_keyboard_before_press
+from hints.huds.interceptor import (
+    InterceptorWindow,
+    KeyboardDrag,
+    needs_keyboard_before_press,
+)
 from hints.huds.overlay import OverlayWindow
 from hints.mouse import click
 from hints.mouse_enums import MouseButton, MouseButtonState
@@ -330,24 +334,37 @@ def hint_mode(
                         (MouseButtonState.DOWN,),
                     )
 
-                press_later = needs_keyboard_before_press(window_system)
-                if not press_later:
-                    press()
+                def open_interceptor():
+                    press_later = needs_keyboard_before_press(window_system)
+                    if not press_later:
+                        press()
 
-                display_gtk_window(
-                    window_system,
-                    InterceptorWindow,
-                    x,
-                    y,
-                    1,
-                    1,
-                    gkt_window_args=({"action": "grab"}, config),
-                    gtk_window_kwargs={
-                        "is_wayland": window_system.window_system_type
-                        == WindowSystemType.WAYLAND,
-                        "on_keyboard": press if press_later else None,
-                    },
-                )
+                    create_gtk_window(
+                        window_system,
+                        InterceptorWindow,
+                        x,
+                        y,
+                        1,
+                        1,
+                        gkt_window_args=({"action": "grab"}, config),
+                        gtk_window_kwargs={
+                            "is_wayland": window_system.window_system_type
+                            == WindowSystemType.WAYLAND,
+                            "on_keyboard": press if press_later else None,
+                        },
+                    )
+
+                if mouse_action.get("read_keyboards"):
+                    _drag = KeyboardDrag(
+                        config,
+                        mouse_action["layout"],
+                        press=press,
+                        on_complete=Gtk.main_quit,
+                        on_unavailable=open_interceptor,
+                    )
+                else:
+                    open_interceptor()
+                Gtk.main()
 
 
 def get_window_system_class(

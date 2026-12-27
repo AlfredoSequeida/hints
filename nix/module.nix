@@ -25,8 +25,9 @@ in
       default = [ ];
       example = [ "alice" ];
       description = ''
-        Users to add to the `uinput` group. hints needs write access to
-        `/dev/uinput` to synthesise mouse events.
+        Users to add to the `uinput` and `input` groups. hints needs write
+        access to `/dev/uinput` to synthesise mouse events, and reads the
+        keyboards in `/dev/input` while something is dragged.
       '';
     };
 
@@ -71,7 +72,7 @@ in
     hardware.uinput.enable = true;
 
     users.users = lib.genAttrs cfg.users (_: {
-      extraGroups = [ "uinput" ];
+      extraGroups = [ "uinput" "input" ];
     });
 
     environment.sessionVariables = lib.mkIf cfg.accessibility {

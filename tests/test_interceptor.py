@@ -51,6 +51,7 @@ class FakeInterceptor:
 
     on_key_press = InterceptorWindow.on_key_press
     on_key_release = InterceptorWindow.on_key_release
+    finish = InterceptorWindow.finish
     _on_destroy = InterceptorWindow._on_destroy
     _on_focus = InterceptorWindow._on_focus
     _start_repeating = InterceptorWindow._start_repeating

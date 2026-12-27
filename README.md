@@ -20,7 +20,7 @@ Navigate GUIs without a mouse by typing hints in combination with modifier keys.
 - click multiple times (<kbd>2</kbd><kbd>j</kbd><kbd>k</kbd>)
 - right click (<kbd>SHIFT</kbd> + <kbd>j</kbd><kbd>k</kbd>)
 - drag (<kbd>ALT</kbd> + <kbd>j</kbd><kbd>k</kbd>)
-  - Note for wayland users: Due to how different wayland compositors handle overlay windows, dragging might not always work for your compositor.
+  - hints reads the keys directly from your keyboard while you drag, and other programs don't receive them until you press <kbd>Esc</kbd>. This needs access to the keyboard, which the setup gives you. Without it, dragging files or browser tabs might not work.
 - hover (<kbd>CTRL</kbd> + <kbd>j</kbd><kbd>k</kbd>)
 - scroll/move the mouse using vim key bindings (<kbd>h</kbd>,<kbd>j</kbd>,<kbd>k</kbd>,<kbd>l</kbd>)
 
@@ -84,7 +84,7 @@ Then import the module and enable it:
 
   services.hints = {
     enable = true;
-    # Users that need access to /dev/uinput to synthesise mouse events.
+    # Users that need access to the mouse and keyboard devices.
     users = [ "your-username" ];
   };
 }
@@ -93,7 +93,7 @@ Then import the module and enable it:
 This gives you:
 
 - the `hints` and `hintsd` executables
-- access to `/dev/uinput` for the listed users, using the `uinput` group
+- access to `/dev/uinput` and the keyboards for the listed users, using the `uinput` and `input` groups
 - the accessibility environment variables and the AT-SPI bus
 - a `hintsd` systemd user service that starts with your graphical session
 - the GNOME Shell extension. On Wayland GNOME, enable it once with `gnome-extensions enable hints@realh.co.uk`
@@ -103,12 +103,12 @@ Reboot for the group membership and environment variables to take effect. You st
 | Option | Default | Description |
 | --- | --- | --- |
 | `services.hints.package` | this flake's `hints` | Package to install. |
-| `services.hints.users` | `[ ]` | Users added to the `uinput` group. |
+| `services.hints.users` | `[ ]` | Users added to the `uinput` and `input` groups. |
 | `services.hints.daemon.enable` | `true` | Run `hintsd` as a user service. |
 | `services.hints.daemon.wantedBy` | `[ "graphical-session.target" ]` | Use `[ "default.target" ]` for sessions that do not set up `graphical-session.target`. |
 | `services.hints.accessibility` | `true` | Set the accessibility environment variables. |
 
-On other distributions, the package works but the module is not available, so you would have to run `hintsd` and set up access to `/dev/uinput` yourself. The install script above is the easier option there.
+On other distributions, the package works but the module is not available, so you would have to run `hintsd` and set up access to `/dev/uinput` and the keyboards in `/dev/input` yourself. The install script above is the easier option there.
 
 There is also an overlay (`overlays.default`, providing `pkgs.hints`) and a development shell (`nix develop`) with all of the dependencies.
 
