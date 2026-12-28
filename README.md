@@ -32,73 +32,83 @@ Don't like the keybindings? That's ok, you can change them.
 >
 > - You need to have some sort of [compositing](https://wiki.archlinux.org/title/Xorg#Composite) setup so that you can properly see hints on top of windows with the correct level of transparency. If you run hints and see an opaque/black window rather than a transparent window; this is probably why.
 
-> [!NOTE]  
-> The install script below does the following:
->
-> 1. Installs any required system dependencies for Ubuntu, Arch, and Fedora systems. If you don't run any of those distros, you can look at the install script to see what you need to install.
-> 2. Temporarily installs [UV](https://docs.astral.sh/uv/).
-> 3. Uses [uv tool](https://docs.astral.sh/uv/guides/tools) to install the latest version of hints.
-> 4. Cleans up leftover files.
+Choose how you want to install hints, and click it to see the steps. Then [bind hints to a key](#bind-hints-to-a-key).
 
-Run the install script:
+<details name="install">
+<summary><h3>Install script (Ubuntu, Arch, Fedora)</h3></summary>
 
-```
-curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash
-```
+1. Run the install script:
 
-> [!NOTE]  
-> By default, the install script installs the latest release.
-> If you want to install a specific version add ` -s -- --version {version}` to the end of the command.
-> A version can be a release, commit, tag, or branch. Here are some examples:
->
-> ```
-> curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash -s -- --version main
-> ```
->
-> ```
-> curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash -s -- --version 0.0.7
-> ```
+   ```
+   curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash
+   ```
 
-## Nix / NixOS
+   If `curl` is missing, such as on a new Ubuntu desktop, install it first with `sudo apt install curl`.
 
-> [!NOTE]
-> Nix support is maintained by the community. If something doesn't work, please [open an issue](https://github.com/AlfredoSequeida/hints/issues/new) and mention that you are using Nix.
+   The script does the following:
 
-NixOS users can skip the install script and the setup step below. This repository is a [flake](https://wiki.nixos.org/wiki/Flakes) that provides the package and a NixOS module which makes the changes `hints --setup` makes on other systems.
+   - Installs the system dependencies on Ubuntu, Arch, and Fedora. If you use another distribution, you can look at the [script](install.sh) to see what you need to install.
+   - Temporarily installs [uv](https://docs.astral.sh/uv/), and uses [uv tool](https://docs.astral.sh/uv/guides/tools) to install the latest release of hints.
+   - Cleans up leftover files.
 
-Add the flake as an input:
+   To install a specific version instead of the latest release, add `-s -- --version {version}` to the end of the command. A version can be a release, commit, tag, or branch. For example, this installs version 0.1.5:
 
-```nix
-{
-  inputs.hints.url = "github:AlfredoSequeida/hints/stable";
-}
-```
+   ```
+   curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash -s -- --version 0.1.5
+   ```
 
-The `stable` branch always points to the latest release. To use a specific release instead, replace `stable` with its version, for example `github:AlfredoSequeida/hints/0.1.2`.
+2. Run the setup:
 
-Then import the module and enable it:
+   ```
+   sudo env XDG_SESSION_TYPE=$XDG_SESSION_TYPE env XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP $(whereis hints | awk '{print $2}') --setup
+   ```
 
-```nix
-{
-  imports = [ inputs.hints.nixosModules.default ];
+3. Reboot. If there is anything else to do after that, such as enabling the GNOME extension, the setup tells you.
 
-  services.hints = {
-    enable = true;
-    # Users that need access to the mouse and keyboard devices.
-    users = [ "your-username" ];
-  };
-}
-```
+</details>
 
-This gives you:
+<details name="install">
+<summary><h3>Nix / NixOS</h3></summary>
+
+This repository is a [flake](https://wiki.nixos.org/wiki/Flakes) that provides the package and a NixOS module. You don't need the install script or `hints --setup`, because the module makes the same changes.
+
+1. Add the flake as an input:
+
+   ```nix
+   {
+     inputs.hints.url = "github:AlfredoSequeida/hints/stable";
+   }
+   ```
+
+   The `stable` branch always points to the latest release. To use a specific release instead, replace `stable` with its version, for example `github:AlfredoSequeida/hints/0.1.2`.
+
+2. Import the module and enable it:
+
+   ```nix
+   {
+     imports = [ inputs.hints.nixosModules.default ];
+
+     services.hints = {
+       enable = true;
+       # Users that need access to the mouse and keyboard devices.
+       users = [ "your-username" ];
+     };
+   }
+   ```
+
+3. Reboot for the group membership and environment variables to take effect.
+
+4. If you use GNOME on Wayland, enable the extension once with `gnome-extensions enable hints@realh.co.uk`.
+
+**What you get**
 
 - the `hints` and `hintsd` executables
 - access to `/dev/uinput` and the keyboards for the listed users, using the `uinput` and `input` groups
 - the accessibility environment variables and the AT-SPI bus
 - a `hintsd` systemd user service that starts with your graphical session
-- the GNOME Shell extension. On Wayland GNOME, enable it once with `gnome-extensions enable hints@realh.co.uk`
+- the GNOME Shell extension
 
-Reboot for the group membership and environment variables to take effect. You still need to bind hints to your keyboard, see step 2 of the [setup](#setup).
+**Options**
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -108,21 +118,21 @@ Reboot for the group membership and environment variables to take effect. You st
 | `services.hints.daemon.wantedBy` | `[ "graphical-session.target" ]` | Use `[ "default.target" ]` for sessions that do not set up `graphical-session.target`. |
 | `services.hints.accessibility` | `true` | Set the accessibility environment variables. |
 
-On other distributions, the package works but the module is not available, so you would have to run `hintsd` and set up access to `/dev/uinput` and the keyboards in `/dev/input` yourself. The install script above is the easier option there.
+**Other distributions and development**
+
+On other distributions, the package works but the module is not available, so you would have to run `hintsd` and set up access to `/dev/uinput` and the keyboards in `/dev/input` yourself. The install script is the easier option there.
 
 There is also an overlay (`overlays.default`, providing `pkgs.hints`) and a development shell (`nix develop`) with all of the dependencies.
 
-## Setup
+**Getting help**
 
-1. To facilitate setup, hints ships with a setup script.
+Nix support is maintained by the community. If something doesn't work, please [open an issue](https://github.com/AlfredoSequeida/hints/issues/new) and mention that you are using Nix.
 
-To setup hints run:
+</details>
 
-```
-sudo env XDG_SESSION_TYPE=$XDG_SESSION_TYPE env XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP $(whereis hints | awk '{print $2}') --setup
-```
+## Bind hints to a key
 
-2. At this point you're pretty much done. You can verify this by running `hints` in a terminal emulator. However, you should bind hints to your keyboard so that you can summon hints on command. This is very desktop environment / window manager specific, but to get you started here are some examples for popular systems:
+You can check that hints works by running `hints` in a terminal emulator. To open hints whenever you need it, bind that command to a key. How to do this depends on your desktop environment or window manager. Here are some examples:
 
 - [i3/sway](https://github.com/AlfredoSequeida/hints/wiki/Window-Manager-and-Desktop-Environment-Setup-Guide#setup-keyboard-shortcuts-1)
 - [Hyprland](https://github.com/AlfredoSequeida/hints/wiki/Window-Manager-and-Desktop-Environment-Setup-Guide#setup-keyboard-shortcuts-3)
