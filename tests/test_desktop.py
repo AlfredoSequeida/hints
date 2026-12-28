@@ -89,6 +89,7 @@ class Desktop:
     def __init__(self, folder):
         self.folder = folder
         self.processes = []
+        self.app = None
         home = folder / "home"
         # Not in the folder, because the paths of sockets can't be long.
         self.runtime = Path(mkdtemp(prefix="hints-"))
@@ -148,15 +149,25 @@ class Desktop:
             self.processes.append(bar.process)
             bar.wait_for_event("bar")
 
-        self.app = Process("app.py", {**self.env, **self.app_env}, self.folder)
-        self.processes.append(self.app.process)
-        self.app.wait_for_event("ready")
+        self.start_app()
 
         self.configure()
         self.daemon = Process("daemon.py", self.env, self.folder)
         self.processes.append(self.daemon.process)
         socket = self.runtime / "hints.socket"
         wait_for(socket.exists, "hintsd did not start")
+
+    def start_app(self, **env):
+        """Start the test app, or restart it with other environment variables."""
+        if self.app:
+            self.app.process.terminate()
+            self.app.process.wait(TIMEOUT)
+            self.processes.remove(self.app.process)
+            sleep(0.3)
+        self.app = Process("app.py", {**self.env, **self.app_env, **env}, self.folder)
+        self.processes.append(self.app.process)
+        self.app.wait_for_event("ready")
+        self.maximized = type(self).maximized
 
     def start_dbus(self):
         self.env["DBUS_SESSION_BUS_ADDRESS"] = self.start_program(
@@ -916,6 +927,15 @@ def check_hints_on_buttons(desktop, window):
         # Open hints would break the next tests too.
         desktop.press("Escape")
     wait_for(lambda: not desktop.shows_hint_on("Alpha"), "The hints stay open")
+
+
+def test_hints_are_drawn_in_a_window_with_its_own_title_bar(running_desktop):
+    """Such windows have a shadow, and GTK 3 reports their closed menus far outside."""
+    running_desktop.start_app(TITLE_BAR="1")
+    try:
+        check_drawn_hints(running_desktop)
+    finally:
+        running_desktop.start_app()
 
 
 def test_hints_are_drawn_on_a_window_taller_than_the_screen(running_desktop):

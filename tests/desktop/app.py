@@ -1,10 +1,11 @@
 """App that prints everything that happens to it as JSON.
 
 It starts with four buttons. SIGUSR1 replaces them with things to drag, and SIGUSR2
-brings the buttons back.
+brings the buttons back. If TITLE_BAR is set, it draws its own title bar.
 """
 
 import json
+import os
 import signal
 
 from gi import require_version
@@ -25,6 +26,11 @@ def report_positions():
     their window is, so there it is the position in the window.
     """
     _, window_x, window_y = window.get_window().get_origin()
+    title_bar = window.get_titlebar()
+    if title_bar and os.environ["XDG_SESSION_TYPE"] == "wayland":
+        # The window includes its shadow here, but not for the compositor.
+        x, y = title_bar.translate_coordinates(window, 0, 0)
+        window_x, window_y = window_x - x, window_y - y
     positions = {}
     for widget in window.get_child().get_children():
         x, y = widget.translate_coordinates(window, 0, 0)
@@ -135,8 +141,20 @@ def create_things_to_drag():
     return create_page({**widgets, "Item": item, "Target": target})
 
 
+def create_title_bar():
+    """Create a title bar with a closed menu, which is a hidden part of the window."""
+    menu = Gtk.Popover()
+    menu.add(Gtk.Label(label="Menu", visible=True))
+    title_bar = Gtk.HeaderBar(title="hints-test-app")
+    title_bar.pack_start(Gtk.MenuButton(popover=menu))
+    return title_bar
+
+
 window = Gtk.Window(title="hints-test-app")
-window.set_decorated(False)
+if os.getenv("TITLE_BAR"):
+    window.set_titlebar(create_title_bar())
+else:
+    window.set_decorated(False)
 window.add(create_buttons())
 window.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
 window.connect("scroll-event", on_scroll)
