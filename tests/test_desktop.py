@@ -905,11 +905,11 @@ def test_hints_are_drawn_on_their_buttons_below_a_bar(running_desktop, tmp_path)
         check_drawn_hints(desktop)
 
 
-def check_drawn_hints(desktop):
+def check_drawn_hints(desktop, sizes=(False, True, False)):
     desktop.configure()
     # hintsd uses the same overlay every time, so a maximized window can affect the
     # hints of the next one.
-    for maximized in (False, True, False):
+    for maximized in sizes:
         desktop.set_maximized(maximized)
         check_hints_on_buttons(desktop, f"maximized: {maximized}")
 
@@ -932,8 +932,13 @@ def check_hints_on_buttons(desktop, window):
 def test_hints_are_drawn_in_a_window_with_its_own_title_bar(running_desktop):
     """Such windows have a shadow, and GTK 3 reports their closed menus far outside."""
     running_desktop.start_app(TITLE_BAR="1")
+    # Up to version 26.04, niri doesn't tell where tiled windows are. hints expects them
+    # to fill the screen, so it misses the shadow of narrower ones. A new window fills
+    # the screen, but one that was floating before stays narrow.
+    is_niri = isinstance(running_desktop, Niri)
+    sizes = (True, False) if is_niri else (False, True, False)
     try:
-        check_drawn_hints(running_desktop)
+        check_drawn_hints(running_desktop, sizes)
     finally:
         running_desktop.start_app()
 
