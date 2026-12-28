@@ -3,7 +3,9 @@
 import json
 from types import SimpleNamespace
 
-from hints.window_systems import hyprland, mango, niri
+import pytest
+
+from hints.window_systems import hyprland, mango, niri, x11
 from hints.window_systems.sway import Sway
 
 
@@ -90,3 +92,47 @@ def test_mango_before_it_used_json(monkeypatch):
 
     assert window_system.focused_window_extents == (10, 20, 800, 600)
     assert window_system.focused_applicaiton_name == "app"
+
+
+class FakeWnckWindow:
+    def __init__(self, window, frame):
+        self.get_client_window_geometry = lambda: window
+        self.get_geometry = lambda: frame
+        self.get_pid = lambda: 7
+        self.get_class_instance_name = lambda: "app"
+
+
+def x11_with_window(monkeypatch, window):
+    screen = SimpleNamespace(
+        force_update=lambda: None, get_active_window=lambda: window
+    )
+    get_default = lambda: screen
+    monkeypatch.setattr(
+        x11, "Wnck", SimpleNamespace(Screen=SimpleNamespace(get_default=get_default))
+    )
+    return x11.X11()
+
+
+@pytest.mark.parametrize(
+    "frame, visible",
+    [
+        ((100, 50, 800, 600), (100, 50, 800, 600)),
+        # The window manager's title bar and borders aren't part of the app.
+        ((95, 20, 810, 635), (100, 50, 800, 600)),
+        # The app draws its own title bar, with a shadow around the window.
+        ((126, 73, 748, 548), (126, 73, 748, 548)),
+    ],
+)
+def test_x11(monkeypatch, frame, visible):
+    window = FakeWnckWindow((100, 50, 800, 600), frame)
+
+    window_system = x11_with_window(monkeypatch, window)
+
+    assert window_system.focused_window_extents == visible
+    assert window_system.focused_window_pid == 7
+    assert window_system.focused_applicaiton_name == "app"
+
+
+def test_x11_starts_without_a_focused_window(monkeypatch):
+    # Scrolling doesn't need one.
+    assert x11_with_window(monkeypatch, None).window_system_name == "x11"
