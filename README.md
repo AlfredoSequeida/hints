@@ -45,6 +45,12 @@ Choose how you want to install hints, and click it to see the steps. Then [bind 
 
    If `curl` is missing, such as on a new Ubuntu desktop, install it first with `sudo apt install curl`.
 
+   This installs the latest release. To install a specific version instead, add `-s -- --version {version}` to the end of the command. A version can be a release, commit, tag, or branch. For example, this installs version 0.1.5:
+
+   ```
+   curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash -s -- --version 0.1.5
+   ```
+
 2. Run the setup:
 
    ```
@@ -58,18 +64,6 @@ Choose how you want to install hints, and click it to see the steps. Then [bind 
 - Installs the system dependencies on Ubuntu, Arch, and Fedora. If you use another distribution, you can look at the [script](install.sh) to see what you need to install.
 - Temporarily installs [uv](https://docs.astral.sh/uv/), and uses [uv tool](https://docs.astral.sh/uv/guides/tools) to install the latest release of hints.
 - Cleans up leftover files.
-
-**Installing a specific version**
-
-Add ` -s -- --version {version}` to the end of the command. A version can be a release, commit, tag, or branch. For example:
-
-```
-curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash -s -- --version main
-```
-
-```
-curl -fsSL https://raw.githubusercontent.com/AlfredoSequeida/hints/main/install.sh | bash -s -- --version 0.0.7
-```
 
 </details>
 
