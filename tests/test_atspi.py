@@ -4,20 +4,26 @@ from types import SimpleNamespace
 
 import pytest
 
-from hints.backends.atspi import AtspiBackend
+from hints.backends.atspi import Atspi, AtspiBackend
 from hints.window_systems.window_system_type import WindowSystemType
 
 
 class Element:
     """Stand-in for an accessible element at a position relative to its window."""
 
-    def __init__(self, x, y, width, height, toolkit="", children=()):
+    def __init__(self, x, y, width, height, toolkit="", children=(), is_shown=True):
         self.extents = SimpleNamespace(x=x, y=y, width=width, height=height)
+        self.is_shown = is_shown
         self.toolkit = toolkit
         self.children = children
 
     def get_extents(self, _):
         return self.extents
+
+    def get_state_set(self):
+        return SimpleNamespace(
+            contains=lambda state: self.is_shown and state == Atspi.StateType.SHOWING
+        )
 
     def get_child_count(self):
         return len(self.children)
@@ -51,7 +57,9 @@ def test_positions_start_at_the_window(
     config, monkeypatch, desktop, toolkit, window, title_bar, button
 ):
     target = Element(*button, 20, 10)
-    root = Element(*window, toolkit, [Element(*title_bar), target])
+    # GTK 3 reports hidden elements like this.
+    hidden = Element(-(2**31), -(2**31), 1, 1, is_shown=False)
+    root = Element(*window, toolkit, [hidden, Element(*title_bar), target])
     backend = AtspiBackend(
         config,
         SimpleNamespace(

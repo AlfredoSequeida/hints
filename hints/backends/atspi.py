@@ -220,10 +220,15 @@ class AtspiBackend(HintsBackend):
             # GTK 3 reports the window with its shadow. The title bar is in the
             # corner of the visible window.
             children = [
-                window.get_child_at_index(i).get_extents(Atspi.CoordType.WINDOW)
-                for i in range(window.get_child_count())
+                window.get_child_at_index(i) for i in range(window.get_child_count())
             ]
-            visible = [child for child in children if child.width > 0]
+            # Hidden ones have a size too, but their position is far outside.
+            visible = [
+                extents
+                for child in children
+                if child.get_state_set().contains(Atspi.StateType.SHOWING)
+                and (extents := child.get_extents(Atspi.CoordType.WINDOW)).width > 0
+            ]
             if visible:
                 return (
                     min(child.x for child in visible),

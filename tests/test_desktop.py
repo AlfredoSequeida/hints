@@ -148,15 +148,34 @@ class Desktop:
             self.processes.append(bar.process)
             bar.wait_for_event("bar")
 
-        self.app = Process("app.py", {**self.env, **self.app_env}, self.folder)
+        self.start_programs()
+
+    def start_programs(self, **app_env):
+        """Start the test app and hintsd.
+
+        :param app_env: Environment variables for the app.
+        """
+        env = {**self.env, **self.app_env, **app_env}
+        self.app = Process("app.py", env, self.folder)
         self.processes.append(self.app.process)
         self.app.wait_for_event("ready")
+        self.maximized = type(self).maximized
 
         self.configure()
         self.daemon = Process("daemon.py", self.env, self.folder)
         self.processes.append(self.daemon.process)
         socket = self.runtime / "hints.socket"
         wait_for(socket.exists, "hintsd did not start")
+
+    def restart_programs(self, **app_env):
+        # hintsd first, because on X11 it can crash after a window was closed.
+        for program in (self.daemon, self.app):
+            program.process.terminate()
+            program.process.wait(TIMEOUT)
+            self.processes.remove(program.process)
+        (self.runtime / "hints.socket").unlink(missing_ok=True)
+        sleep(0.3)
+        self.start_programs(**app_env)
 
     def start_dbus(self):
         self.env["DBUS_SESSION_BUS_ADDRESS"] = self.start_program(
@@ -811,7 +830,8 @@ class GnomeWayland(RemoteInput, Gnome):
         self.move_mouse(0, 0)
 
     def window_position(self):
-        return self.with_window("const r = w.get_buffer_rect(); [r.x, r.y]")
+        # Without the shadow, which the app leaves out too
+        return self.with_window("const r = w.get_frame_rect(); [r.x, r.y]")
 
     def screenshot(self):
         file = self.folder / "screenshot.png"
@@ -894,11 +914,11 @@ def test_hints_are_drawn_on_their_buttons_below_a_bar(running_desktop, tmp_path)
         check_drawn_hints(desktop)
 
 
-def check_drawn_hints(desktop):
+def check_drawn_hints(desktop, sizes=(False, True, False)):
     desktop.configure()
     # hintsd uses the same overlay every time, so a maximized window can affect the
     # hints of the next one.
-    for maximized in (False, True, False):
+    for maximized in sizes:
         desktop.set_maximized(maximized)
         check_hints_on_buttons(desktop, f"maximized: {maximized}")
 
@@ -916,6 +936,20 @@ def check_hints_on_buttons(desktop, window):
         # Open hints would break the next tests too.
         desktop.press("Escape")
     wait_for(lambda: not desktop.shows_hint_on("Alpha"), "The hints stay open")
+
+
+def test_hints_are_drawn_in_a_window_with_its_own_title_bar(running_desktop):
+    """Such windows have a shadow, and GTK 3 reports their closed menus far outside."""
+    running_desktop.restart_programs(TITLE_BAR="1")
+    # Up to version 26.04, niri doesn't tell where tiled windows are. hints expects them
+    # to fill the screen, so it misses the shadow of narrower ones. A new window fills
+    # the screen, but one that was floating before stays narrow.
+    is_niri = isinstance(running_desktop, Niri)
+    sizes = (True, False) if is_niri else (False, True, False)
+    try:
+        check_drawn_hints(running_desktop, sizes)
+    finally:
+        running_desktop.restart_programs()
 
 
 def test_hints_are_drawn_on_a_window_taller_than_the_screen(running_desktop):
