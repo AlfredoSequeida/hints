@@ -46,6 +46,7 @@ class Process:
     """Program that reports events as lines of JSON."""
 
     def __init__(self, script, env, folder):
+        self.script = script
         self.output = folder / f"{script}.out"
         self.errors = folder / f"{script}.err"
         with open(self.output, "w") as output, open(self.errors, "w") as errors:
@@ -148,34 +149,35 @@ class Desktop:
             self.processes.append(bar.process)
             bar.wait_for_event("bar")
 
-        self.start_programs()
-
-    def start_programs(self, **app_env):
-        """Start the test app and hintsd.
-
-        :param app_env: Environment variables for the app.
-        """
-        env = {**self.env, **self.app_env, **app_env}
-        self.app = Process("app.py", env, self.folder)
-        self.processes.append(self.app.process)
-        self.app.wait_for_event("ready")
-        self.maximized = type(self).maximized
-
+        self.start_app()
         self.configure()
-        self.daemon = Process("daemon.py", self.env, self.folder)
+        # Overwrite memory as soon as it's freed. Using it afterwards then always
+        # crashes hintsd, and not only sometimes.
+        env = {**self.env, "MALLOC_PERTURB_": "165"}
+        self.daemon = Process("daemon.py", env, self.folder)
         self.processes.append(self.daemon.process)
         socket = self.runtime / "hints.socket"
         wait_for(socket.exists, "hintsd did not start")
 
-    def restart_programs(self, **app_env):
-        # hintsd first, because on X11 it can crash after a window was closed.
-        for program in (self.daemon, self.app):
-            program.process.terminate()
-            program.process.wait(TIMEOUT)
-            self.processes.remove(program.process)
-        (self.runtime / "hints.socket").unlink(missing_ok=True)
+    def start_app(self, script="app.py", **app_env):
+        """Start a test app.
+
+        :param script: The app.
+        :param app_env: Environment variables for the app.
+        """
+        env = {**self.env, **self.app_env, **app_env}
+        self.app = Process(script, env, self.folder)
+        self.processes.append(self.app.process)
+        self.app.wait_for_event("ready")
+        self.maximized = type(self).maximized
+
+    def restart_app(self, script="app.py", **app_env):
+        """Close the app and start one, while hintsd keeps running."""
+        self.app.process.terminate()
+        self.app.process.wait(TIMEOUT)
+        self.processes.remove(self.app.process)
         sleep(0.3)
-        self.start_programs(**app_env)
+        self.start_app(script, **app_env)
 
     def start_dbus(self):
         self.env["DBUS_SESSION_BUS_ADDRESS"] = self.start_program(
@@ -797,6 +799,10 @@ class Gnome(Desktop):
             f".find(w => w.title === 'hints-test-app'); {code}"
         )
 
+    def window_position(self):
+        # Without the shadow, which the app leaves out too
+        return self.with_window("const r = w.get_frame_rect(); [r.x, r.y]")
+
     def maximize(self, maximized):
         both = "imports.gi.Meta.MaximizeFlags.BOTH"
         self.with_window(f"w.{'' if maximized else 'un'}maximize({both}); true")
@@ -829,10 +835,6 @@ class GnomeWayland(RemoteInput, Gnome):
         self.press("Shift_L")
         self.move_mouse(0, 0)
 
-    def window_position(self):
-        # Without the shadow, which the app leaves out too
-        return self.with_window("const r = w.get_frame_rect(); [r.x, r.y]")
-
     def screenshot(self):
         file = self.folder / "screenshot.png"
         self.run(
@@ -862,6 +864,11 @@ class GnomeX11(Gnome, X11):
 
     def start_window_manager(self):
         self.start_gnome("--x11")
+
+    def window_position(self):
+        # Unlike GTK 3, GTK 4 doesn't tell apps where their window is.
+        is_gtk4 = self.app.script == "app_gtk4.py"
+        return super().window_position() if is_gtk4 else (0, 0)
 
 
 @contextmanager
@@ -940,7 +947,7 @@ def check_hints_on_buttons(desktop, window):
 
 def test_hints_are_drawn_in_a_window_with_its_own_title_bar(running_desktop):
     """Such windows have a shadow, and GTK 3 reports their closed menus far outside."""
-    running_desktop.restart_programs(TITLE_BAR="1")
+    running_desktop.restart_app(TITLE_BAR="1")
     # Up to version 26.04, niri doesn't tell where tiled windows are. hints expects them
     # to fill the screen, so it misses the shadow of narrower ones. A new window fills
     # the screen, but one that was floating before stays narrow.
@@ -949,7 +956,30 @@ def test_hints_are_drawn_in_a_window_with_its_own_title_bar(running_desktop):
     try:
         check_drawn_hints(running_desktop, sizes)
     finally:
-        running_desktop.restart_programs()
+        running_desktop.restart_app()
+
+
+def test_hints_are_drawn_on_their_buttons_in_gtk4(running_desktop):
+    if not isinstance(running_desktop, Gnome):
+        pytest.skip("only GNOME always has GTK 4")
+    running_desktop.restart_app("app_gtk4.py")
+    try:
+        check_drawn_hints(running_desktop)
+    finally:
+        running_desktop.restart_app()
+
+
+def test_hints_open_after_the_last_window_of_an_app_was_closed(running_desktop):
+    running_desktop.configure()
+    running_desktop.open_hints()
+    running_desktop.press("Escape")
+    process = running_desktop.daemon.process
+
+    running_desktop.restart_app()
+
+    assert running_desktop.open_hints()
+    running_desktop.press("Escape")
+    assert process.poll() is None
 
 
 def test_hints_are_drawn_on_a_window_taller_than_the_screen(running_desktop):
