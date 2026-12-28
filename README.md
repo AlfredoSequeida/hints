@@ -32,9 +32,9 @@ Don't like the keybindings? That's ok, you can change them.
 >
 > - You need to have some sort of [compositing](https://wiki.archlinux.org/title/Xorg#Composite) setup so that you can properly see hints on top of windows with the correct level of transparency. If you run hints and see an opaque/black window rather than a transparent window; this is probably why.
 
-Choose how you want to install hints, and follow the steps in that section. Then [bind hints to a key](#bind-hints-to-a-key).
+Choose how you want to install hints, and click it to see the steps. Then [bind hints to a key](#bind-hints-to-a-key).
 
-<details name="install" open>
+<details name="install">
 <summary><h3>Install script (Ubuntu, Arch, Fedora)</h3></summary>
 
 1. Run the install script:
